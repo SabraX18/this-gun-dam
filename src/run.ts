@@ -14,7 +14,7 @@ export type Run={upgrade?:{title:string;lines:string[];until:number};saberStrike
 export type Profile={scrap:number;wins:number;best:number};
 export const BOSS_AT=360;
 export const ARENA=CARRIER_EDGE;
-const SABRA_START_ARC=108, SABRA_ARC_PER_SWEEP=24, SABRA_MAX_ARC=204;
+const SABRA_START_ARC=48, SABRA_ARC_PER_SWEEP=24, SABRA_MAX_ARC=144;
 export const EQUIP:Record<string,{name:string;desc:string;mount?:string;from?:string;recipe?:string;max:number}> = {
   quickSweep:{name:'Quick Sweep',desc:'Covers a wider arc with less time between strikes.',max:4},
   longEdge:{name:'Long Edge',desc:'Hits harder and reaches farther without widening the swipe.',max:4},
