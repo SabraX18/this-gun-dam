@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { activate, BOSS_AT, choose, createRun, EQUIP, MECHS, resume, settle, squadOrigin, step } from './run';
+import { activate, BOSS_AT, choose, createRun, EQUIP, MECHS, resume, settle, squadOrigin, step, upgradePreview } from './run';
 import type { Mech, Profile, Run } from './run';
 import { buildBotTextures, effect, paintArena } from './visuals';
 import { sectorAt } from './orbit';
@@ -12,6 +12,7 @@ mount.innerHTML=`<main class="frame"><div id="battlefield"></div>
  <div class="hud-top"><div class="hud-block"><small id="callsign"></small><div class="meter hull"><i></i></div><span id="hull"></span></div>
  <div class="mission"><small id="wave">WAVE 01</small><strong id="clock">00:00</strong><span id="kills"></span><small id="sector"></small></div><button class="pause" id="pause" aria-label="Pause mission"><span aria-hidden="true"></span></button></div>
  <div id="bossbar" hidden><small>SIEGE AUTOMATON</small><div class="meter"><i></i></div></div>
+ <aside id="upgrade-receipt" role="status" hidden><b></b><span></span></aside>
  <div class="hud-bottom"><div class="arsenal"><div id="gear"></div><div class="meter xp"><i></i></div><small id="level"></small></div><button id="overdrive" disabled>OVERDRIVE</button></div>
 </section><div class="stick" hidden><i></i></div><section id="overlay" class="scrim" aria-live="polite"></section></main>`;
 const el=(s:string)=>mount.querySelector<HTMLElement>(s)!;
@@ -49,7 +50,8 @@ function present(r:Run){
  if(r.state==='draft'){
   const cards=r.choices.map(id=>{const e=EQUIP[id],existing=r.gear.find(g=>g.id===id),follower=e.mount&&e.mount!==MECHS[r.mech].mount;
    const tag=follower?(existing?'SQUAD UPGRADE':'SQUAD RECRUIT'):e.mount?'WEAPON':'SYSTEM';
-   return `<button class="draft" data-equip="${id}"><small>${tag}</small><strong>${e.name}</strong><span>${e.desc}</span>${follower?'<em>Fires from an allied support drone.</em>':''}</button>`;}).join('');
+   const info=upgradePreview(r,id);
+   return `<button class="draft" data-equip="${id}"><small>${tag}</small><strong>${e.name}${existing?' · Rank '+(existing.level+1):''}</strong><span>${e.desc}</span><em class="gain">${info.lines.join(' · ')}</em></button>`;}).join('');
   shell('FIELD FABRICATOR / LEVEL '+r.level,'Choose an upgrade','Time is paused. Gear that doesn’t fit your frame calls in a squad unit.',`<div class="draft-grid">${cards}</div>`);
   overlay.querySelectorAll<HTMLButtonElement>('[data-equip]').forEach(b=>b.onclick=()=>{if(choose(r,b.dataset.equip!)){lastOverlay='';present(r);paintHUD(r);}});
  }else if(r.state==='crate'){
@@ -70,21 +72,23 @@ function paintHUD(r:Run){
  el('#sector').textContent=sectorAt(r.x,r.y);el('#clock').textContent=fmt(r.time);el('#kills').textContent=r.kills+' KILLS';
  el('#level').textContent=`LEVEL ${r.level}  /  ${r.boss?'DESTROY THE BOSS':fmt(BOSS_AT)+' TO BOSS'}`;
  const over=el('#overdrive') as HTMLButtonElement;over.disabled=r.special<100;over.textContent=`OVERDRIVE ${r.special}%`;
- const gear=r.gear.map(g=>`${EQUIP[g.id].name} · ${g.follower?'SQUAD':g.level}`).join(' / ');if(el('#gear').textContent!==gear)el('#gear').textContent=gear;
+ const receipt=el('#upgrade-receipt'), upgrade=r.upgrade;receipt.hidden=!upgrade||r.time>=upgrade.until;
+ if(upgrade&&!receipt.hidden&&el('#upgrade-receipt b').textContent!==upgrade.title){el('#upgrade-receipt b').textContent=upgrade.title;el('#upgrade-receipt span').textContent=upgrade.lines.join(' · ');}
+ const gear=[...r.gear.map(g=>`${EQUIP[g.id].name} · ${g.follower?'SQ ':''}${g.level}`),...Object.entries(r.passives).map(([id,rank])=>`${EQUIP[id].name} · ${rank}`)].join(' / ');if(el('#gear').textContent!==gear)el('#gear').textContent=gear;
  const boss=r.bots.find(b=>b.type==='boss');el('#bossbar').hidden=!boss;if(boss)el('#bossbar i').style.width=`${Math.max(0,boss.hp/boss.maxHp*100)}%`;
 }
 function pause(){if(run?.state==='fighting'){run.state='paused';present(run);}}
 el('#pause').onclick=pause;el('#overdrive').onclick=()=>{if(run)activate(run);};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
 class Battle extends Phaser.Scene{
- deck!:(x:number,y:number)=>void;sabraBlade!:Phaser.GameObjects.Graphics;hero!:Phaser.GameObjects.Image;ground!:Phaser.GameObjects.Graphics;effects!:Phaser.GameObjects.Graphics;botImages=new Map<number, Phaser.GameObjects.Image>();followers:Phaser.GameObjects.Image[]=[];
+ deck!:(x:number,y:number)=>void;sabraRig!:ReturnType<typeof makeSabraRig>;hero!:Phaser.GameObjects.Image;ground!:Phaser.GameObjects.Graphics;effects!:Phaser.GameObjects.Graphics;botImages=new Map<number, Phaser.GameObjects.Image>();followers:Phaser.GameObjects.Image[]=[];
  keys?:Record<string,Phaser.Input.Keyboard.Key>; pointer?:{id:number;x:number;y:number;dx:number;dy:number};shown=0;face=false;
  constructor(){super('Battle');}
  preload(){for(const m of Object.keys(MECHS))for(let i=0;i<3;i++)this.load.image(m+'-'+i,src(m+'-'+i));}
  create(){
   scene=this;buildBotTextures(this);this.deck=paintArena(this);this.deck(0,0);
   this.ground=this.add.graphics().setDepth(1);this.effects=this.add.graphics().setDepth(10000);
-  this.hero=this.add.image(0,0,'sabra-0').setOrigin(.5,.79).setVisible(false);this.sabraBlade=makeSabraRig(this);
+  this.hero=this.add.image(0,0,'sabra-0').setOrigin(.5,.79).setVisible(false);this.sabraRig=makeSabraRig(this);
   this.cameras.main.centerOn(0,0);
   this.input.addPointer(1);
   this.keys=this.input.keyboard?.addKeys('W,A,S,D,UP,LEFT,DOWN,RIGHT') as typeof this.keys;
@@ -96,7 +100,7 @@ class Battle extends Phaser.Scene{
   this.input.on('pointerup',(p:Phaser.Input.Pointer)=>{if(this.pointer?.id===p.id)stop();});
   title();
  }
- clearActors(){this.botImages.forEach(i=>i.destroy());this.botImages.clear();this.followers.forEach(i=>i.destroy());this.followers=[];this.hero?.setVisible(false);this.sabraBlade?.clear().setVisible(false);this.ground?.clear();this.effects?.clear();this.pointer=undefined;}
+ clearActors(){this.botImages.forEach(i=>i.destroy());this.botImages.clear();this.followers.forEach(i=>i.destroy());this.followers=[];this.hero?.setVisible(false);this.sabraRig?.blade.clear().setVisible(false);this.sabraRig?.torso.setVisible(false);this.ground?.clear();this.effects?.clear();this.pointer=undefined;}
  cameraStart(){this.face=false;this.hero.setPosition(0,0).setVisible(true);this.cameras.main.centerOn(0,0);}
  update(time:number,delta:number){
   const r=run;if(!r)return;
@@ -113,7 +117,7 @@ class Battle extends Phaser.Scene{
   const walk=Math.abs(r.dx)+Math.abs(r.dy)>.1;if(Math.abs(r.dx)>.05)this.face=r.dx<0;
   const frame=walk?1+Math.floor(r.time*9)%2:0;
   const alpha=r.hurt>0&&Math.floor(time/65)%2?.62:1;
-  if(r.mech==='sabra')drawSabraRig(this.hero,this.sabraBlade,r,this.face,alpha);
+  if(r.mech==='sabra')drawSabraRig(this.hero,this.sabraRig,r,this.face,alpha);
   else this.hero.setPosition(r.x,r.y-(walk?Math.sin(r.time*19)*1.4:Math.sin(r.time*5))).setTexture(r.mech+'-'+frame).setOrigin(.5,.79).setDepth(r.y+1200).setFlipX(this.face).setAlpha(alpha).setScale(.88);
   const g=this.ground.clear();this.effects.clear();
   g.lineStyle(1,0x68acc7,.45).strokeCircle(r.x,r.y+5,26);g.fillStyle(0x090f19,.62).fillEllipse(r.x,r.y+9,35,12);

@@ -9,8 +9,8 @@ export type BotType='crawler'|'charger'|'turret'|'elite'|'boss';
 export type Bot={id:number;type:BotType;x:number;y:number;hp:number;maxHp:number;cool:number};
 type Gear={id:string;level:number;follower:boolean;ready:number};
 type Pickup={x:number;y:number;kind:'xp'|'crate';value:number};
-export type Effect={type:'arc'|'line'|'ring'|'burst';x:number;y:number;tx:number;ty:number;color:number;life:number};
-export type Run={saberStrike?:{time:number;angle:number};mech:Mech;state:'fighting'|'draft'|'crate'|'paused'|'won'|'lost';time:number;x:number;y:number;dx:number;dy:number;hp:number;maxHp:number;xp:number;next:number;level:number;queued:number;choices:string[];gear:Gear[];passives:Record<string,number>;bots:Bot[];drops:Pickup[];fx:Effect[];shots:{x:number;y:number;vx:number;vy:number;life:number}[];kills:number;spawn:number;nextId:number;boss:boolean;elite:number;rng:number;hurt:number;settled:boolean;loot:string;special:number};
+export type Effect={grade?:number;type:'arc'|'line'|'ring'|'burst';x:number;y:number;tx:number;ty:number;color:number;life:number};
+export type Run={upgrade?:{title:string;lines:string[];until:number};saberStrike?:{time:number;angle:number};mech:Mech;state:'fighting'|'draft'|'crate'|'paused'|'won'|'lost';time:number;x:number;y:number;dx:number;dy:number;hp:number;maxHp:number;xp:number;next:number;level:number;queued:number;choices:string[];gear:Gear[];passives:Record<string,number>;bots:Bot[];drops:Pickup[];fx:Effect[];shots:{x:number;y:number;vx:number;vy:number;life:number}[];kills:number;spawn:number;nextId:number;boss:boolean;elite:number;rng:number;hurt:number;settled:boolean;loot:string;special:number};
 export type Profile={scrap:number;wins:number;best:number};
 export const BOSS_AT=360;
 export const ARENA=CARRIER_EDGE;
@@ -37,9 +37,11 @@ export function createRun(mech:Mech,scrap=0,seed=Date.now()):Run{
   return {mech,state:'fighting',time:0,x:0,y:0,dx:0,dy:0,hp:maxHp,maxHp,xp:0,next:8,level:1,choices:[],queued:0,gear:[{id:m.weapon,level:1,follower:false,ready:0}],passives:{},bots:[],drops:[],fx:[],shots:[],kills:0,spawn:.18,nextId:1,boss:false,elite:0,rng:seed>>>0,hurt:0,settled:false,loot:'',special:0};
 }
 function draft(r:Run){
-  r.state='draft';const pool=base.filter(id=>(r.gear.find(g=>g.id===id)?.level??r.passives[id]??0)<EQUIP[id].max&&!r.gear.some(g=>EQUIP[g.id].from===id));
+  const pool=base.filter(id=>(r.gear.find(g=>g.id===id)?.level??r.passives[id]??0)<EQUIP[id].max&&!r.gear.some(g=>EQUIP[g.id].from===id));
   const out:string[]=[];while(pool.length&&out.length<3)out.push(pool.splice(Math.floor(roll(r)*pool.length),1)[0]);
-  if(out.length<3)out.push('repair');r.choices=out;
+  if(out.length<3&&r.hp<r.maxHp)out.push('repair');
+  if(!out.length){r.queued=0;r.choices=[];return;}
+  r.state='draft';r.choices=out;
 }
 export function addXP(r:Run,xp:number){
   r.xp+=xp;while(r.xp>=r.next){r.xp-=r.next;r.next=Math.round(r.next*1.13+2);r.level++;r.queued++;}
@@ -51,9 +53,36 @@ export function equip(r:Run,id:string){
   else if(id==='repair')r.hp=Math.min(r.maxHp,r.hp+28);
   else if((r.passives[id]??0)<e.max){r.passives[id]=(r.passives[id]??0)+1;if(id==='plating'){r.maxHp+=13;r.hp=Math.min(r.maxHp,r.hp+24);}}
 }
+export function weaponStats(r:Pick<Run,'passives'>,g:Pick<Gear,'id'|'level'>){
+ const [hit,range,cooldown]=g.id==='saber'?[31,83+g.level*4,.76]:g.id==='crescent'?[108,151,.5]:
+   g.id==='rail'?[51,282,1.05]:g.id==='siege'?[158,405,.84]:g.id==='halo'?[102,163,.55]:[24,103+g.level*5,.64];
+ return {damage:hit*(1+(r.passives.flux??0)*.13)*(1+(g.level-1)*.32),
+   range,cooldown:cooldown/(1+(r.passives.actuator??0)*.12)};
+}
+const statNum=(n:number,precision=0)=>Number(n.toFixed(precision)).toString();
+export function upgradePreview(r:Run,id:string){
+ const e=EQUIP[id],g=r.gear.find(item=>item.id===id),current=r.passives[id]??0,lines:string[]=[];
+ let title=e.name;
+ if(e.mount){
+   const next=weaponStats(r,{id,level:g?Math.min(e.max,g.level+1):1});
+   const before=g?weaponStats(r,g):undefined;
+   title+=g?' · Rank '+Math.min(e.max,g.level+1):(e.mount!==MECHS[r.mech].mount?' · Squad joined':' · Equipped');
+   lines.push((before?statNum(before.damage)+' → ':'')+statNum(next.damage)+' damage / hit');
+   if(before&&next.range!==before.range)lines.push(before.range+' → '+next.range+' reach');
+   else if(!before)lines.push(e.mount!==MECHS[r.mech].mount?'Adds a squad unit that fires independently':'Adds an auto-firing weapon');
+ }else if(id==='flux')lines.push('+'+(current*13)+'% → +'+((current+1)*13)+'% weapon damage');
+ else if(id==='actuator'){
+   const g=r.gear[0],a=weaponStats(r,g).cooldown,b=weaponStats({passives:{...r.passives,actuator:current+1}},g).cooldown;
+   lines.push(statNum(a,2)+'s → '+statNum(b,2)+'s starter cooldown');
+ }else if(id==='plating') lines.push(r.maxHp+' → '+(r.maxHp+13)+' max hull','+'+Math.min(24,r.maxHp+13-r.hp)+' hull now');
+ else if(id==='magnet') lines.push((70+current*22)+' → '+(92+current*22)+' pickup range');
+ else if(id==='repair') lines.push('+'+Math.min(28,Math.ceil(r.maxHp-r.hp))+' hull now');
+ if(!e.mount&&id!=='repair')title+=' · Rank '+(current+1);
+ return {title,lines};
+}
 export function choose(r:Run,id:string){
   if(r.state!=='draft'||!r.choices.includes(id))return false;
-  equip(r,id);r.choices=[];r.queued--;r.state='fighting';if(r.queued)draft(r);return true;
+  const result=upgradePreview(r,id);equip(r,id);r.upgrade={...result,until:r.time+3.8};r.choices=[];r.queued--;r.state='fighting';if(r.queued)draft(r);return true;
 }
 export function openCrate(r:Run){
   const g=r.gear.find(g=>EQUIP[g.id].recipe&&g.level===EQUIP[g.id].max&&(r.passives[EQUIP[g.id].recipe!]??0)>0);
@@ -85,21 +114,21 @@ function fire(r:Run,g:Gear){
   const {x,y}=squadOrigin(r,g);let target:Bot|undefined,dist=Infinity;
   for(const b of r.bots){if(b.hp<=0)continue;const d=n(b.x-x,b.y-y);if(d<dist){dist=d;target=b;}}
   if(!target)return;
-  const d=(1+(r.passives.flux??0)*.13)*(1+(g.level-1)*.32), haste=1+(r.passives.actuator??0)*.12;
+  const stats=weaponStats(r,g);
   const angles=Math.atan2(target.y-y,target.x-x), ux=Math.cos(angles),uy=Math.sin(angles);
-  const put=(type:Effect['type'],tx:number,ty:number,color:number)=>r.fx.push({type,x,y,tx,ty,color,life:.32});
+  const put=(type:Effect['type'],tx:number,ty:number,color:number)=>r.fx.push({type,x,y,tx,ty,color,life:.32,grade:g.level});
   if(g.id==='saber'||g.id==='crescent'){
-    const evo=g.id==='crescent', range=evo?151:83+g.level*4;if(dist>range)return;
-    g.ready=(evo?.5:.76)/haste;if(r.mech==='sabra'&&!g.follower)r.saberStrike={time:r.time,angle:angles};put(evo?'ring':'arc',range,angles,evo?0xa5f9ff:0x64c8ff);
-    for(const b of r.bots){const dx=b.x-x,dy=b.y-y,br=n(dx,dy);if(br<range+10&&(evo||br<15||(dx*ux+dy*uy)/br>.37))damage(r,b,(evo?108:31)*d);}
+    const evo=g.id==='crescent', range=stats.range;if(dist>range)return;
+    g.ready=stats.cooldown;if(r.mech==='sabra'&&!g.follower)r.saberStrike={time:r.time,angle:angles};put(evo?'ring':'arc',range,angles,evo?0xa5f9ff:0x64c8ff);
+    for(const b of r.bots){const dx=b.x-x,dy=b.y-y,br=n(dx,dy);if(br<range+10&&(evo||br<15||(dx*ux+dy*uy)/br>.37))damage(r,b,stats.damage);}
   }else if(g.id==='rail'||g.id==='siege'){
-    const evo=g.id==='siege',range=evo?405:282,width=evo?26:12;if(dist>range)return;
-    g.ready=(evo?.84:1.05)/haste;put('line',x+range*ux,y+range*uy,evo?0xffdf94:0xffab58);
-    for(const b of r.bots){const dx=b.x-x,dy=b.y-y,f=dx*ux+dy*uy;if(f>=-9&&f<=range&&Math.abs(dx*uy-dy*ux)<width+(b.type==='boss'?18:4))damage(r,b,(evo?158:51)*d);}
+    const evo=g.id==='siege',range=stats.range,width=evo?26:12;if(dist>range)return;
+    g.ready=stats.cooldown;put('line',x+range*ux,y+range*uy,evo?0xffdf94:0xffab58);
+    for(const b of r.bots){const dx=b.x-x,dy=b.y-y,f=dx*ux+dy*uy;if(f>=-9&&f<=range&&Math.abs(dx*uy-dy*ux)<width+(b.type==='boss'?18:4))damage(r,b,stats.damage);}
   }else{
-    const evo=g.id==='halo',range=evo?163:103+g.level*5;if(dist>range)return;
-    g.ready=(evo?.55:.64)/haste;put('ring',range,0,evo?0xff99cc:0xf47592);
-    for(const b of r.bots)if(n(b.x-x,b.y-y)<range)damage(r,b,(evo?102:24)*d);
+    const evo=g.id==='halo',range=stats.range;if(dist>range)return;
+    g.ready=stats.cooldown;put('ring',range,0,evo?0xff99cc:0xf47592);
+    for(const b of r.bots)if(n(b.x-x,b.y-y)<range)damage(r,b,stats.damage);
   }
 }
 export function activate(r:Run){if(r.state!=='fighting'||r.special<100)return false;r.special=0;r.fx.push({type:'ring',x:r.x,y:r.y,tx:220,ty:0,color:MECHS[r.mech].color,life:.52});for(const b of r.bots)if(n(b.x-r.x,b.y-r.y)<220)damage(r,b,85);return true;}

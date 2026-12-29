@@ -38,3 +38,7 @@
 .panel.mid{border-color:#7669dc;background:linear-gradient(150deg,#292254,#141137);color:#f6f1ff;box-shadow:0 0 0 2px #373066,0 20px 55px #060719b0}
 .mid .draft{background:linear-gradient(160deg,#251f57,#16133a);border-color:#6c60a8}.mid .draft:hover{background:#283a69;border-color:#72d6ff}
 @media(max-height:525px) and (min-width:520px){.arcade-menu.panel{padding:7px 16px 13px}.arcade-menu h1{font-size:clamp(31px,8vh,46px);margin:4px 0 9px}.frame-roster{max-width:500px}.frame-card .portrait{height:clamp(50px,21vh,105px)}.frame-stats{margin:6px 0}.arcade-foot{gap:5px}.arcade-foot .primary{min-height:44px;padding:7px 10px;font-size:21px}}
+.draft .gain{color:#ddff8e;background:#35451d;border:1px solid #76924b;padding:5px 6px;margin:7px 0 0;font:800 11px/1.2 ui-monospace,monospace}
+#upgrade-receipt{position:absolute;top:106px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 36px);display:grid;gap:3px;padding:8px 12px;text-align:center;background:#181b39f5;border:2px solid #aee95d;border-radius:6px;box-shadow:0 3px 0 #161524;color:#dcff9e;font:900 13px ui-monospace,monospace}
+#upgrade-receipt span{font-size:11px;color:#f0f7e9}
+#bossbar:not([hidden])+#upgrade-receipt{top:141px}

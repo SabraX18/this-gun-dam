@@ -98,15 +98,15 @@ export function paintArena(scene:Phaser.Scene){
  };
 }
 export function effect(g:Phaser.GameObjects.Graphics,e:Effect){
- const a=Math.min(1,e.life*3.2);
+ const a=Math.min(1,e.life*3.2), bonus=(e.grade??1)-1;
  if(e.type==='line'){
-   g.lineStyle(13,e.color,a*.22).lineBetween(e.x,e.y,e.tx,e.ty);g.lineStyle(4,0xfff1dc,a).lineBetween(e.x,e.y,e.tx,e.ty);
+   g.lineStyle(13+bonus*2,e.color,a*.22).lineBetween(e.x,e.y,e.tx,e.ty);g.lineStyle(4+bonus,0xfff1dc,a).lineBetween(e.x,e.y,e.tx,e.ty);
  }else if(e.type==='arc'){
-   g.lineStyle(12,e.color,a*.35);g.beginPath().arc(e.x,e.y,e.tx,e.ty-1.12,e.ty+1.12).strokePath();
-   g.lineStyle(3,0xe3fcff,a);g.beginPath().arc(e.x,e.y,e.tx-6,e.ty-1.08,e.ty+1.08).strokePath();
+   g.lineStyle(12+bonus*2,e.color,a*.35);g.beginPath().arc(e.x,e.y,e.tx,e.ty-1.12,e.ty+1.12).strokePath();
+   g.lineStyle(3+bonus,0xe3fcff,a);g.beginPath().arc(e.x,e.y,e.tx-6,e.ty-1.08,e.ty+1.08).strokePath();
  }else{
    const radius=e.tx*(e.type==='burst'?1.25-a*.45:1-a*.12);
-   g.fillStyle(e.color,a*.08).fillCircle(e.x,e.y,radius);g.lineStyle(e.type==='burst'?2:4,e.color,a*.8).strokeCircle(e.x,e.y,radius);
+   g.fillStyle(e.color,a*.08).fillCircle(e.x,e.y,radius);g.lineStyle(e.type==='burst'?2:4+bonus,e.color,a*.8).strokeCircle(e.x,e.y,radius);
    for(let i=0;i<6;i++){const z=i*Math.PI/3+a;g.fillStyle(e.color,a*.85).fillRect(e.x+Math.cos(z)*radius,e.y+Math.sin(z)*radius,3,3);}
  }
 }

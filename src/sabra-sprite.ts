@@ -11,16 +11,15 @@ export function makeSabraRig(scene:Phaser.Scene){
  const src=scene.textures.get('sabra-0').getSourceImage() as HTMLImageElement;
  const mask=(p:Poly)=>{const c=document.createElement('canvas');c.width=c.height=80;const g=c.getContext('2d')!;path(g,p);g.clip();g.drawImage(src,0,0);return c;};
  const legs=[mask(left),mask(right)];
+ const upper=scene.textures.createCanvas('sabra-upper',96,96)!;
+ const u=upper.getContext();u.imageSmoothingEnabled=false;
+ u.translate(8,8);u.drawImage(src,0,0);u.globalCompositeOperation='destination-out';
+ for(const p of [left,right,beam]){path(u,p);u.fill();}
+ u.globalCompositeOperation='source-over';upper.refresh();
  for(let k=-1;k<8;k++){
    const tex=scene.textures.createCanvas('sabra-rig-'+k,96,96)!;
    const g=tex.getContext();g.imageSmoothingEnabled=false;
    const [lx,ly,rx,ry,bob]=WALK_POSES[k]??[0,0,0,0,0];
-   const base=()=>{
-     g.save();g.translate(8,8+bob);g.drawImage(src,0,0);g.globalCompositeOperation='destination-out';
-     for(const p of [left,right,beam]){path(g,p);g.fill();}
-     g.restore();
-   };
-   base();
    // Low-resolution sprite compositing keeps the approved armor colors and wing silhouette.
    for(const [i,dx,dy] of [[0,lx,ly],[1,rx,ry]]){
      g.save();g.translate(8+(i?46:34),8+54+bob);
@@ -30,15 +29,17 @@ export function makeSabraRig(scene:Phaser.Scene){
    g.drawImage(src,30,51,20,4,38,59+bob,20,4);
    tex.refresh();
  }
- return scene.add.graphics().setVisible(false);
+ return {blade:scene.add.graphics().setVisible(false), torso:scene.add.image(0,0,'sabra-upper').setVisible(false).setScale(.88).setOrigin(.5,59/96)};
 }
-export function drawSabraRig(art:Phaser.GameObjects.Image,blade:Phaser.GameObjects.Graphics,r:Run,face:boolean,alpha:number){
+export function drawSabraRig(art:Phaser.GameObjects.Image,rig:ReturnType<typeof makeSabraRig>,r:Run,face:boolean,alpha:number){
+ const {blade,torso}=rig;
  const pose=sabraPose(r,face),attack=pose.phase!=='idle';
  const targetFace=attack&&Math.abs(Math.cos(pose.blade))>.2?Math.cos(pose.blade)<0:face;
  const y=r.y+2,depth=r.y+1200,side=attack?(targetFace?-1:1):(face?1:-1);
- art.setTexture('sabra-rig-'+pose.frame).setOrigin(.5,.742).setPosition(r.x+pose.lean,y).setDepth(depth).setScale(.88).setFlipX(targetFace).setAlpha(alpha);
+ art.setTexture('sabra-rig-'+pose.frame).setOrigin(.5,.742).setPosition(r.x,y).setDepth(depth).setScale(.88).setFlipX(targetFace).setAlpha(alpha);
+ torso.setVisible(true).setPosition(r.x+pose.lean,y-11+pose.bob*.88).setDepth(depth+.05).setRotation(pose.torso).setFlipX(targetFace).setAlpha(alpha);
  blade.clear().setVisible(true).setDepth(depth+0.1).setAlpha(alpha);
- const ox=r.x+pose.lean+side*9,oy=y-26+pose.bob*.8,ux=Math.cos(pose.blade),uy=Math.sin(pose.blade);
+ const ox=r.x+pose.lean+side*9+15*Math.sin(pose.torso),oy=y-26+pose.bob*.8,ux=Math.cos(pose.blade),uy=Math.sin(pose.blade);
  const hx=ox+ux*(4+12*pose.reach),hy=oy+uy*(7+12*pose.reach),len=32+(pose.phase==='strike'?7:0);
  const x1=Math.round(hx),y1=Math.round(hy),tipX=Math.round(hx+ux*len),tipY=Math.round(hy+uy*len);
  // A discrete pixel stroke rather than a smooth sword vector at sprite scale.

@@ -24,3 +24,8 @@ test('a blade readies near an enemy without dealing early damage; followers do n
  const f=createRun('hercules');equip(f,'saber');f.gear[0].ready=999;f.bots.push(bot(-52,35));step(f,.016,{x:0,y:0});
  assert.equal(f.bots[0].hp,969);assert.equal(f.saberStrike,undefined);
 });
+test('the hit plants the feet and turns the upper body without moving the player',()=>{
+ const r=createRun('sabra');r.dx=1;r.time=.05;r.saberStrike={time:r.time,angle:0};
+ const strike=sabraPose(r);assert.equal(strike.plant,true);assert.ok(strike.torso>0);assert.equal(strike.frame,-1);
+ assert.equal(r.x,0);r.time+=.28;assert.equal(sabraPose(r).plant,false);
+});
