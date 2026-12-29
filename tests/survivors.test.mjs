@@ -19,3 +19,15 @@ test('killing an elite drops a real accessible crate without granting an evoluti
  assert.equal(r.gear[0].level,1);M.step(r,.02,{x:0,y:0});
  assert.equal(r.state,'crate');assert.equal(r.gear[0].level,2);M.resume(r);assert.equal(r.state,'fighting');
 });
+test('the carrier is one traversable map past the old arena boundary',()=>{
+ const r=create();r.x=1030;
+ for(let frame=0;frame<35;frame++) M.step(r,.1,{x:1,y:0});
+ assert.ok(r.x>1300);assert.equal(r.state,'fighting');
+});
+test('Orbit Breaker deck landmarks change across continuous world coordinates',async()=>{
+ const {sectorAt}=await import('../src/orbit.ts');
+ assert.equal(sectorAt(0,0),'Flight Deck');
+ assert.equal(sectorAt(-830,120),'Cargo Spine');
+ assert.equal(sectorAt(960,120),'Hull Breach');
+ assert.equal(sectorAt(20,-890),'Engine Array');
+});

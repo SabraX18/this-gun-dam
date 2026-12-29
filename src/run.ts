@@ -1,3 +1,4 @@
+import { CARRIER_EDGE } from './orbit.ts';
 export const MECHS = {
   sabra:{name:'Sabra 18X',role:'Aerial duelist',mount:'blade',weapon:'saber',hp:110,speed:166,color:0x74dfff},
   hercules:{name:'Hercules H2',role:'Heavy artillery',mount:'heavy',weapon:'rail',hp:160,speed:133,color:0xffc56a},
@@ -12,7 +13,7 @@ export type Effect={type:'arc'|'line'|'ring'|'burst';x:number;y:number;tx:number
 export type Run={mech:Mech;state:'fighting'|'draft'|'crate'|'paused'|'won'|'lost';time:number;x:number;y:number;dx:number;dy:number;hp:number;maxHp:number;xp:number;next:number;level:number;queued:number;choices:string[];gear:Gear[];passives:Record<string,number>;bots:Bot[];drops:Pickup[];fx:Effect[];shots:{x:number;y:number;vx:number;vy:number;life:number}[];kills:number;spawn:number;nextId:number;boss:boolean;elite:number;rng:number;hurt:number;settled:boolean;loot:string;special:number};
 export type Profile={scrap:number;wins:number;best:number};
 export const BOSS_AT=360;
-export const ARENA=1040;
+export const ARENA=CARRIER_EDGE;
 export const EQUIP:Record<string,{name:string;desc:string;mount?:string;from?:string;recipe?:string;max:number}> = {
   saber:{name:'Beam Saber',desc:'Sweeps a wide arc at nearby enemies.',mount:'blade',recipe:'flux',max:5},
   rail:{name:'Rail Burst',desc:'Pierces a line of armored targets.',mount:'heavy',recipe:'actuator',max:5},

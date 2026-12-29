@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
+import { CARRIER_EDGE, deckHash, sectorAt } from './orbit';
 import type { BotType, Effect } from './run';
 const palette:Record<BotType,[number,number,number,number]> = {
- crawler:[0x693a32,0xb87052,0xd2a378,0xff934d],
- charger:[0x634246,0xa5484d,0xd97674,0xff6a69],
- turret:[0x304f48,0x598275,0xa0bb9d,0xc8ff85],
+ crawler:[0x6a1a48,0xc83762,0xf48ba0,0xffced7],
+ charger:[0x54366b,0x9c49b8,0xd481e7,0xff8fcc],
+ turret:[0x443c67,0x8b82b8,0xd3c5ea,0xff93d6],
  elite:[0x5b3233,0x905957,0xdba27b,0xffcc83],
  boss:[0x4a363b,0x904a47,0xc38b72,0xffad64]
 };
@@ -36,27 +37,65 @@ export function buildBotTextures(scene:Phaser.Scene){
  }
 }
 export function paintArena(scene:Phaser.Scene){
- const g=scene.add.graphics().setDepth(-20);
- g.fillStyle(0x070e1a).fillRect(-1500,-1500,3000,3000);
- for(let y=-1040,iy=0;y<1040;y+=52,iy++)for(let x=-1040,ix=0;x<1040;x+=52,ix++){
-   const h=((ix*191+iy*113)^(ix*iy*23))%19;
-   g.fillStyle([0x1b2531,0x1e2937,0x212d3b,0x1c2734,0x232e3c][h%5]).fillRect(x+1,y+1,50,50);
-   g.fillStyle(0x64798b,.15).fillRect(x+4,y+4,42,1).fillRect(x+4,y+4,1,42);
-   if(h%4===0){g.fillStyle(0x566475,.29).fillRect(x+7,y+35,20,1).fillRect(x+7,y+38,13,1);g.fillStyle(0x0a1520,.22).fillRect(x+39,y+40,7,6);}
-   if(h%11===0){g.fillStyle(0x070d17,.55).fillRect(x+12,y+10,26,8);g.fillStyle(0x536577,.6).fillRect(x+13,y+11,23,1);for(let k=0;k<5;k++)g.fillStyle(0x304456).fillRect(x+15+k*4,y+13,2,4);}
- }
- for(const x of [-748,-281,280,749]){g.fillStyle(0x111b29,.85).fillRect(x-12,-1040,24,2080);for(let y=-1020;y<1035;y+=90)g.fillStyle(0xb88950,.42).fillRect(x-2,y,4,24);}
- for(const y of [-618,-297,299,622]){g.fillStyle(0x101925,.92).fillRect(-1040,y-8,2080,16);for(let x=-1014;x<1035;x+=80)g.fillStyle(0x53bdd8,.29).fillRect(x,y-1,18,2);}
- g.lineStyle(44,0x141f2b,.75).strokeCircle(0,0,197);
- g.lineStyle(2,0x72c4dc,.4).strokeCircle(0,0,214).strokeCircle(0,0,181);
- g.lineStyle(1,0x82b5cc,.23).strokeCircle(0,0,134);
- for(let i=0;i<48;i++){const a=i*Math.PI/24;g.lineStyle(i%4?2:3,i%4?0x426572:0x70c7df,.6).lineBetween(Math.cos(a)*193,Math.sin(a)*193,Math.cos(a)*206,Math.sin(a)*206);}
- for(const [x,y] of [[-385,-425],[350,-430],[-378,452],[358,447],[-721,0],[716,2],[-110,-700],[125,720]]){
-   g.fillStyle(0x101825,.7).fillRect(x-72,y-45,144,91);g.lineStyle(2,0x627b8d,.5).strokeRect(x-72,y-45,144,91);
-   for(let i=0;i<12;i++){g.lineStyle(2,0xbc8c4f,.35).lineBetween(x-68+i*11,y+40,x-63+i*11,y+31);}
-   g.fillStyle(0x243d4c,.75).fillRect(x-42,y-19,84,36);g.fillStyle(0x507687,.3).fillRect(x-40,y-18,80,2);g.fillStyle(0x48c1d9,.4).fillRect(x-31,y+11,62,2);
- }
- for(let r=0;r<4;r++){const pos=1046+r*7;g.lineStyle(2,0x84d0e0,.16).strokeRect(-pos,-pos,pos*2,pos*2);}
+ const g=scene.add.graphics().setDepth(-20), tile=96;
+ let last='';
+ const shades=[0x292450,0x30295d,0x2d2855,0x352b61,0x27234b];
+ const q=(x:number,y:number,w:number,h:number,c:number)=>top(g,x,y,w,h,c);
+ const panel=(x:number,y:number,w:number,h:number,face:number,light:number)=>{
+   q(x+5,y+8,w,h,0x15132f);q(x,y,w,h,0x17142e);
+   q(x+2,y+2,w-4,h-5,face);q(x+3,y+3,w-6,2,light);
+   q(x+3,y+h-6,w-6,2,0x1b183c);
+ };
+ return (x:number,y:number)=>{
+   const cam=scene.cameras.main,w=cam.width/cam.zoom,h=cam.height/cam.zoom;
+   const l=Math.floor((x-w/2-98)/tile),t=Math.floor((y-h/2-98)/tile);
+   const cols=Math.ceil(w/tile)+4,rows=Math.ceil(h/tile)+4;
+   const stamp=[l,t,cols,rows].join(':');if(last===stamp)return;last=stamp;g.clear();
+   for(let j=t;j<t+rows;j++)for(let i=l;i<l+cols;i++){
+     const X=i*tile,Y=j*tile,k=deckHash(i,j),sector=sectorAt(X+48,Y+48);
+     if(X< -CARRIER_EDGE||Y< -CARRIER_EDGE||X>=CARRIER_EDGE||Y>=CARRIER_EDGE){
+       q(X,Y,tile,tile,0x090a25);
+       for(let z=0;z<7;z++){const n=deckHash(i*11+z,j*7);q(X+(n%91),Y+((n>>>9)%92),z===0?3:1,z===0?3:1,z===0?0xcab6ff:0x574476);}continue;
+     }
+     q(X,Y,tile,tile,0x151333);q(X+1,Y+1,94,94,shades[k%5]);
+     q(X+3,Y+3,90,2,0x51417a);q(X+3,Y+5,2,85,0x41346e);
+     q(X+6,Y+91,84,2,0x231e47);q(X+90,Y+5,2,84,0x211b43);
+     for(const dx of [7,85])for(const dy of [7,85]){q(X+dx,Y+dy,3,3,0x75649a);q(X+dx,Y+dy+3,3,1,0x191634);}
+     for(let z=0;z<8;z++){const n=deckHash(i*9+z,j*9-z);q(X+9+n%71,Y+10+(n>>>12)%71,3+n%9,1,n%2?0x3f3366:0x231b45);}
+     const lane=sector==='Flight Deck'?(j===0||j===-1):(Math.abs(j)%8===0);
+     if(lane){
+       const py=Y+(j===-1?77:18);
+       q(X+10,py,53,3,0x746ca2);q(X+10,py+3,53,1,0x433c73);
+       if(k%3===0){q(X+69,py-3,11,8,0x251e4a);q(X+71,py-1,7,3,0x5ccbee);}
+     }else if(sector==='Cargo Spine'&&k%6<2){
+       const py=Y+18, px=X+15;
+       panel(px,py,60,32,0x504371,0x8a77b7);for(let n=0;n<5;n++)q(px+8+n*10,py+7,3,18,0x322951);
+       q(px+7,py+23,41,3,0xa26685);q(px+50,py+10,5,6,0xefb169);
+     }else if(sector==='Engine Array'&&k%5<2){
+       panel(X+10,Y+25,76,36,0x39305f,0x7460a2);
+       for(let n=0;n<8;n++)q(X+18+n*8,Y+31,4,20,n%2?0x614f93:0x1b1939);
+       q(X+16,Y+57,48,2,0x36a7c3);q(X+16,Y+60,30,2,0x544e99);
+     }else if(sector==='Hull Breach'&&k%4<2){
+       // Torn plating is flush with the deck; lanes remain traversable.
+       for(let n=0;n<6;n++){q(X+12+n*11,Y+66-n*7,17,8,0x1a163a);q(X+13+n*11,Y+65-n*7,11,2,0x9668a5);}
+       q(X+57,Y+17,19,4,0x62447d);q(X+67,Y+23,6,3,0xd7729d);
+     }else if(k%7===0){
+       panel(X+10,Y+20,53,43,0x3f3266,0x6c5494);
+       for(let n=0;n<5;n++)q(X+15,Y+28+n*5,41,2,0x29234e);
+     }
+     if(i===-40||i===39||j===-40||j===39){
+       const py=j===-40?Y:j===39?Y+91:Y+10, px=i===-40?X:i===39?X+90:X+2;
+       if(j===-40||j===39){q(X,py,96,5,0x8070b7);for(let z=0;z<6;z++)q(X+z*16,py,7,3,0xc38abe);}
+       if(i===-40||i===39){q(px,Y,5,96,0x8070b7);for(let z=0;z<6;z++)q(px,Y+z*16,3,7,0xc38abe);}
+     }
+   }
+   if(l<=2&&l+cols>-2&&t<=2&&t+rows>-2){
+     g.lineStyle(4,0x836eb2,.58).strokeCircle(0,0,133);
+     g.lineStyle(2,0xb68ac5,.45).strokeCircle(0,0,145);
+     for(let n=0;n<8;n++){const a=n*Math.PI/4;q(Math.round(Math.cos(a)*144)-2,Math.round(Math.sin(a)*144)-2,5,5,0x7dd8f5);}
+     q(-20,-2,40,4,0x8271a9);q(-2,-20,4,40,0x8271a9);
+   }
+ };
 }
 export function effect(g:Phaser.GameObjects.Graphics,e:Effect){
  const a=Math.min(1,e.life*3.2);

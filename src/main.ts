@@ -1,14 +1,15 @@
 import Phaser from 'phaser';
-import { activate, ARENA, BOSS_AT, choose, createRun, EQUIP, MECHS, resume, settle, squadOrigin, step } from './run';
+import { activate, BOSS_AT, choose, createRun, EQUIP, MECHS, resume, settle, squadOrigin, step } from './run';
 import type { Mech, Profile, Run } from './run';
 import { buildBotTextures, effect, paintArena } from './visuals';
+import { sectorAt } from './orbit';
 import './style.css';
 
 const mount=document.querySelector<HTMLDivElement>('#app')!;
 mount.innerHTML=`<main class="frame"><div id="battlefield"></div>
 <section class="hud" hidden>
  <div class="hud-top"><div class="hud-block"><small id="callsign"></small><div class="meter hull"><i></i></div><span id="hull"></span></div>
- <div class="mission"><small id="wave">WAVE 01</small><strong id="clock">00:00</strong><span id="kills"></span></div><button class="pause" id="pause" aria-label="Pause mission"><span aria-hidden="true"></span></button></div>
+ <div class="mission"><small id="wave">WAVE 01</small><strong id="clock">00:00</strong><span id="kills"></span><small id="sector"></small></div><button class="pause" id="pause" aria-label="Pause mission"><span aria-hidden="true"></span></button></div>
  <div id="bossbar" hidden><small>SIEGE AUTOMATON</small><div class="meter"><i></i></div></div>
  <div class="hud-bottom"><div class="arsenal"><div id="gear"></div><div class="meter xp"><i></i></div><small id="level"></small></div><button id="overdrive" disabled>OVERDRIVE</button></div>
 </section><div class="stick" hidden><i></i></div><section id="overlay" class="scrim" aria-live="polite"></section></main>`;
@@ -20,20 +21,25 @@ let profile=readProfile(), run:Run|undefined, selected:Mech='sabra', scene:Battl
 const src=(key:string)=>import.meta.env.BASE_URL+'art/'+key+'.png';
 const fmt=(secs:number)=>String(Math.floor(secs/60)).padStart(2,'0')+':'+String(Math.floor(secs)%60).padStart(2,'0');
 function show(content:string){overlay.hidden=false;overlay.innerHTML=content;const btn=overlay.querySelector<HTMLButtonElement>('button.primary');btn?.focus({preventScroll:true});}
-function title(){
+function title(focus?:Mech){
  run=undefined;lastOverlay='title';hud.hidden=true;stick.hidden=true;scene?.clearActors();
- const active=MECHS[selected];
- const models=(Object.keys(MECHS) as Mech[]).map((k,i)=>{const m=MECHS[k];return `<button class="selector ${k===selected?'selected':''}" data-mech="${k}" aria-pressed="${k===selected}"><span class="serial">0${i+1}</span><img src="${src(k+'-0')}" alt=""><span><strong>${m.name}</strong><small>${m.role}</small></span><b aria-hidden="true">›</b></button>`;}).join('');
- show(`<div class="panel foundry-menu"><header class="foundry-top"><div><p>FOUNDRY COMMAND</p><h1>THIS GUN-DAM<span>?</span></h1></div><div class="foundry-record"><strong>${profile.scrap} <small>SCRAP</small></strong><span>${profile.wins} MISSION CLEARS</span></div></header>
- <div class="foundry-cols"><div class="frame-bay"><p class="label">ACTIVE FRAME <span>◆</span></p><div class="mech-display"><img src="${src(selected+'-0')}" alt="${active.name}"></div><div class="frame-brief"><div><h2>${active.name}</h2><p>${EQUIP[active.weapon].name}</p></div><strong>${active.hp}<small>HULL</small></strong></div></div>
- <div class="selection"><p class="label">SELECT FRAME</p><div class="roster">${models}</div></div></div>
- <footer class="foundry-foot"><div><strong>01 · FOUNDRY NINE</strong><small>SURVIVE THE SWARM · DESTROY THE BOSS</small></div><button class="primary" id="launch" aria-label="Deploy ${active.name}">DEPLOY <b>›</b></button></footer></div>`);
- overlay.querySelectorAll<HTMLButtonElement>('[data-mech]').forEach(b=>b.onclick=()=>{selected=b.dataset.mech as Mech;title();});
+ overlay.classList.add('hangar');
+ const active=MECHS[selected], order:Mech[]=['mystic','sabra','hercules'];
+ const models=order.map(k=>{const m=MECHS[k];return `<button class="frame-card ${k} ${k===selected?'selected':''}" data-mech="${k}" aria-pressed="${k===selected}"><span class="portrait"><img src="${src(k+'-0')}" alt=""></span><strong>${m.name}</strong><small>${m.role}</small></button>`;}).join('');
+ show(`<div class="panel arcade-menu">
+ <header class="arcade-top"><p>FRAME SELECT</p><div class="profile"><b>${profile.scrap} SCRAP</b><span>${profile.wins} CLEARS</span></div></header>
+ <h1><small>THIS</small> GUN-DAM<span>?</span></h1>
+ <div class="frame-roster" aria-label="Select frame">${models}</div>
+ <div class="frame-stats"><span><b>${active.hp}</b> HULL</span><span>${EQUIP[active.weapon].name.toUpperCase()}</span></div>
+ <footer class="arcade-foot"><p><b>01 · ORBIT BREAKER</b><small>SURVIVE THE SWARM · DESTROY THE BOSS</small></p><button class="primary" id="launch" aria-label="Deploy ${active.name}">DEPLOY <b>›</b></button></footer>
+ </div>`);
+ overlay.querySelectorAll<HTMLButtonElement>('[data-mech]').forEach(btn=>btn.onclick=()=>{selected=btn.dataset.mech as Mech;title(selected);});
+ if(focus)el('[data-mech="'+focus+'"]').focus({preventScroll:true});
  el('#launch').onclick=start;
 }
 function start(){
  if(!scene)return;
- scene.clearActors();run=createRun(selected,profile.scrap);lastOverlay='';overlay.hidden=true;hud.hidden=false;scene.cameraStart();paintHUD(run);
+ overlay.classList.remove('hangar');scene.clearActors();run=createRun(selected,profile.scrap);lastOverlay='';overlay.hidden=true;hud.hidden=false;scene.cameraStart();paintHUD(run);
 }
 function present(r:Run){
  if(r.state===lastOverlay)return;lastOverlay=r.state;stick.hidden=true;
@@ -52,15 +58,15 @@ function present(r:Run){
   el('#continue').onclick=()=>{resume(r);present(r);};el('#hangar').onclick=()=>{if(confirm('Leave this run? Unbanked salvage will be lost.'))title();};
  }else{
   profile=settle(r,profile);try{localStorage.setItem(profileKey,JSON.stringify(profile));}catch{}
-  shell('AFTER ACTION / FOUNDRY NINE',r.state==='won'?'Foundry secured':'Signal lost',`${MECHS[r.mech].name} · ${fmt(r.time)} · ${r.kills} robots destroyed · ${profile.scrap} scrap banked`,'<button class="primary" id="retry">DEPLOY AGAIN <b>›</b></button><button class="secondary" id="hangar">Back to hangar</button>');
-  el('#retry').onclick=start;el('#hangar').onclick=title;
+  shell('AFTER ACTION / ORBIT BREAKER',r.state==='won'?'Carrier secured':'Signal lost',`${MECHS[r.mech].name} · ${fmt(r.time)} · ${r.kills} robots destroyed · ${profile.scrap} scrap banked`,'<button class="primary" id="retry">DEPLOY AGAIN <b>›</b></button><button class="secondary" id="hangar">Back to hangar</button>');
+  el('#retry').onclick=start;el('#hangar').onclick=()=>title();
  }
 }
 function paintHUD(r:Run){
  el('#callsign').textContent=MECHS[r.mech].name.toUpperCase();el('#hull').textContent=`${Math.ceil(r.hp)} / ${r.maxHp}`;
  el('.hull i').style.width=`${r.hp/r.maxHp*100}%`;el('.xp i').style.width=`${r.xp/r.next*100}%`;
  el('#wave').textContent=r.boss?'BOSS SIGNAL':`WAVE ${String(Math.floor(r.time/45)+1).padStart(2,'0')}`;
- el('#clock').textContent=fmt(r.time);el('#kills').textContent=r.kills+' KILLS';
+ el('#sector').textContent=sectorAt(r.x,r.y);el('#clock').textContent=fmt(r.time);el('#kills').textContent=r.kills+' KILLS';
  el('#level').textContent=`LEVEL ${r.level}  /  ${r.boss?'DESTROY THE BOSS':fmt(BOSS_AT)+' TO BOSS'}`;
  const over=el('#overdrive') as HTMLButtonElement;over.disabled=r.special<100;over.textContent=`OVERDRIVE ${r.special}%`;
  const gear=r.gear.map(g=>`${EQUIP[g.id].name} · ${g.follower?'SQUAD':g.level}`).join(' / ');if(el('#gear').textContent!==gear)el('#gear').textContent=gear;
@@ -70,12 +76,12 @@ function pause(){if(run?.state==='fighting'){run.state='paused';present(run);}}
 el('#pause').onclick=pause;el('#overdrive').onclick=()=>{if(run)activate(run);};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
 class Battle extends Phaser.Scene{
- hero!:Phaser.GameObjects.Image;ground!:Phaser.GameObjects.Graphics;effects!:Phaser.GameObjects.Graphics;botImages=new Map<number, Phaser.GameObjects.Image>();followers:Phaser.GameObjects.Image[]=[];
+ deck!:(x:number,y:number)=>void;hero!:Phaser.GameObjects.Image;ground!:Phaser.GameObjects.Graphics;effects!:Phaser.GameObjects.Graphics;botImages=new Map<number, Phaser.GameObjects.Image>();followers:Phaser.GameObjects.Image[]=[];
  keys?:Record<string,Phaser.Input.Keyboard.Key>; pointer?:{id:number;x:number;y:number;dx:number;dy:number};shown=0;face=false;
  constructor(){super('Battle');}
  preload(){for(const m of Object.keys(MECHS))for(let i=0;i<3;i++)this.load.image(m+'-'+i,src(m+'-'+i));}
  create(){
-  scene=this;buildBotTextures(this);paintArena(this);
+  scene=this;buildBotTextures(this);this.deck=paintArena(this);this.deck(0,0);
   this.ground=this.add.graphics().setDepth(1);this.effects=this.add.graphics().setDepth(10000);
   this.hero=this.add.image(0,0,'sabra-0').setOrigin(.5,.79).setVisible(false);
   this.cameras.main.centerOn(0,0);
@@ -102,7 +108,7 @@ class Battle extends Phaser.Scene{
   if(time-this.shown>110){this.shown=time;paintHUD(r);}
  }
  draw(r:Run,time:number){
-  this.cameras.main.centerOn(r.x,r.y);
+  this.cameras.main.centerOn(r.x,r.y);this.deck(r.x,r.y);
   const walk=Math.abs(r.dx)+Math.abs(r.dy)>.1;if(Math.abs(r.dx)>.05)this.face=r.dx<0;
   const frame=walk?1+Math.floor(r.time*9)%2:0;
   this.hero.setPosition(r.x,r.y-(walk?Math.sin(r.time*19)*1.4:Math.sin(r.time*5))).setTexture(r.mech+'-'+frame).setDepth(r.y+1200).setFlipX(this.face).setAlpha(r.hurt>0&&Math.floor(time/65)%2?.62:1).setScale(.88);
@@ -128,8 +134,8 @@ class Battle extends Phaser.Scene{
     this.followers[i].setTexture(bank+'-'+frame).setFlipX(this.face).setPosition(at.x,y).setDepth(y+1200);
     g.lineStyle(1,0x88d7a8,.7).strokeCircle(at.x,at.y+9,12);
   }
-  for(const s of r.shots){this.effects.fillStyle(0xff5f53,.15).fillCircle(s.x,s.y,10);this.effects.fillStyle(0xffc283).fillCircle(s.x,s.y,4);}
+  for(const s of r.shots){this.effects.fillStyle(0xff359f,.23).fillCircle(s.x,s.y,10);this.effects.fillStyle(0xff99d5).fillCircle(s.x,s.y,4);}
   for(const e of r.fx)effect(this.effects,e);
  }
 }
-new Phaser.Game({type:Phaser.AUTO,parent:'battlefield',backgroundColor:'#151f2c',scale:{mode:Phaser.Scale.RESIZE,width:960,height:540},render:{pixelArt:true,antialias:false},scene:[Battle],fps:{target:60}});
+new Phaser.Game({type:Phaser.AUTO,parent:'battlefield',backgroundColor:'#090a25',scale:{mode:Phaser.Scale.RESIZE,width:960,height:540},render:{pixelArt:true,antialias:false},scene:[Battle],fps:{target:60}});
