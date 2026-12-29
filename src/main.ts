@@ -1,49 +1,135 @@
 import Phaser from 'phaser';
+import { activate, ARENA, BOSS_AT, choose, createRun, EQUIP, MECHS, resume, settle, squadOrigin, step } from './run';
+import type { Mech, Profile, Run } from './run';
+import { buildBotTextures, effect, paintArena } from './visuals';
 import './style.css';
-type Enemy={shape:Phaser.GameObjects.Arc;hp:number};
-type Gem={shape:Phaser.GameObjects.Arc;xp:number};
-class Battle extends Phaser.Scene{
- hero!:Phaser.GameObjects.Container; enemies:Enemy[]=[];gems:Gem[]=[];blocks:Phaser.Geom.Rectangle[]=[];
- health=100;level=1;xp=0;next=10;damage=24;range=78;rate=650;special=0;kills=0;seconds=0;lastHit=0;lastSwing=0;spawnTime=0;saveTime=0;pending=0;facing=1;
- stick?:{id:number;x:number;y:number};overlay?:Phaser.GameObjects.Container;hud!:Phaser.GameObjects.Text;specialBtn!:Phaser.GameObjects.Text;pauseBtn!:Phaser.GameObjects.Text;
- constructor(){super('Battle');}
- create(){
-  const g=this.add.graphics();g.fillStyle(0x283645);g.fillRect(0,0,2200,1500);
-  for(let x=0;x<2200;x+=64)for(let y=0;y<1500;y+=64){g.lineStyle(1,0x526271,.3);g.strokeRect(x,y,64,64);}
-  for(const [x,y,w,h] of [[180,150,380,230],[1620,150,400,230],[200,1100,380,220],[1650,1100,370,220],[920,140,320,120],[930,1220,320,120]]){this.blocks.push(new Phaser.Geom.Rectangle(x,y,w,h));g.fillStyle(0x52606c);g.fillRect(x,y,w,h);g.fillStyle(0x354350);g.fillRect(x+12,y+12,w-24,h-24);}
-  this.hero=this.add.container(1100,750).setDepth(10);const art=this.add.graphics();
-  for(const s of [-1,1])for(let i=0;i<3;i++){art.lineStyle(8,0x0954b8);art.lineBetween(s*10,-6,s*(35+i*7),(i-1)*24);art.lineStyle(2,0xeef8ff);art.lineBetween(s*10,-6,s*(35+i*7),(i-1)*24);}
-  art.fillStyle(0x0b58bd);art.fillRect(-16,-16,32,30);art.fillStyle(0xf3f7ff);art.fillRect(-11,-15,22,23);art.fillStyle(0x0b58bd);art.fillRect(-13,14,10,17);art.fillRect(3,14,10,17);art.fillStyle(0xf3f7ff);art.fillRect(-11,-31,22,15);art.fillStyle(0x42c7ff);art.fillRect(-8,-26,16,4);art.lineStyle(4,0x0b58bd);art.lineBetween(-12,-30,-23,-40);art.lineBetween(12,-30,23,-40);this.hero.add(art);
-  this.cameras.main.setBounds(0,0,2200,1500).startFollow(this.hero,true,1,1);
-  this.input.addPointer(2);this.input.on('pointerdown',(p:Phaser.Input.Pointer)=>{if(!this.overlay&&p.x<this.scale.width*.5)this.stick={id:p.id,x:p.x,y:p.y};});this.input.on('pointerup',(p:Phaser.Input.Pointer)=>{if(this.stick?.id===p.id)this.stick=undefined;});
-  this.input.keyboard?.on('keydown-SPACE',()=>this.cast());
-  this.hud=this.add.text(8,8,'',{fontFamily:'monospace',fontSize:'14px',color:'#fff',backgroundColor:'#081323dd',padding:{x:8,y:6}}).setScrollFactor(0).setDepth(90);
-  this.specialBtn=this.add.text(0,0,'SPECIAL',{fontFamily:'monospace',fontSize:'16px',color:'#fff',backgroundColor:'#14588a',padding:{x:12,y:14}}).setScrollFactor(0).setDepth(90).setInteractive();this.specialBtn.on('pointerdown',()=>this.cast());
-  this.pauseBtn=this.add.text(0,8,'Ⅱ PAUSE',{fontFamily:'monospace',fontSize:'14px',color:'#fff',backgroundColor:'#1d344a',padding:{x:8,y:8}}).setScrollFactor(0).setDepth(90).setInteractive();this.pauseBtn.on('pointerdown',()=>this.pauseMenu());
-  this.scale.on('resize',()=>this.positionUI());this.positionUI();this.restore();
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){this.save();this.pauseMenu();}});
- }
- positionUI(){this.specialBtn?.setPosition(this.scale.width-120,this.scale.height-75);this.pauseBtn?.setPosition(this.scale.width-94,8);}
- free(x:number,y:number){return x>22&&y>22&&x<2178&&y<1478&&!this.blocks.some(b=>Phaser.Geom.Rectangle.Overlaps(b,new Phaser.Geom.Rectangle(x-12,y-12,24,24)));}
- spawn(){if(this.enemies.length>=220)return;const view=this.cameras.main.worldView;for(let n=0;n<20;n++){const a=Math.random()*Math.PI*2,d=Math.max(view.width,view.height)*.65,x=this.hero.x+Math.cos(a)*d,y=this.hero.y+Math.sin(a)*d;if(this.free(x,y)&&!view.contains(x,y)){this.enemies.push({shape:this.add.circle(x,y,11,0xa94c58).setStrokeStyle(2,0x4a2430),hp:38+Math.floor(this.seconds/100)*10});break;}}}
- hit(e:Enemy,dmg:number){e.hp-=dmg;this.special=Math.min(100,this.special+2);if(e.hp<=0){this.gems.push({shape:this.add.circle(e.shape.x,e.shape.y,5,0x54d9ff),xp:1});e.shape.destroy();this.enemies.splice(this.enemies.indexOf(e),1);this.kills++;this.special=Math.min(100,this.special+3);}}
- swing(){let nearest:Enemy|undefined,dist=Infinity;for(const e of this.enemies){const d=Phaser.Math.Distance.Between(this.hero.x,this.hero.y,e.shape.x,e.shape.y);if(d<dist){dist=d;nearest=e;}}if(!nearest||dist>this.range*1.5)return;const a=Phaser.Math.Angle.Between(this.hero.x,this.hero.y,nearest.shape.x,nearest.shape.y);const fx=this.add.graphics().setDepth(25);fx.lineStyle(8,0x74dfff);fx.beginPath();fx.arc(this.hero.x,this.hero.y,this.range,a-.85,a+.85);fx.strokePath();this.tweens.add({targets:fx,alpha:0,duration:170,onComplete:()=>fx.destroy()});for(const e of [...this.enemies]){const d=Phaser.Math.Distance.Between(this.hero.x,this.hero.y,e.shape.x,e.shape.y),angle=Phaser.Math.Angle.Between(this.hero.x,this.hero.y,e.shape.x,e.shape.y);if(d<this.range+15&&Math.abs(Phaser.Math.Angle.Wrap(angle-a))<.9)this.hit(e,this.damage);}}
- cast(){if(this.special<100||this.overlay)return;this.special=0;const ring=this.add.circle(this.hero.x,this.hero.y,15,0x44bbff,.12).setStrokeStyle(8,0x8cdeff).setDepth(26);this.tweens.add({targets:ring,radius:320,alpha:0,duration:550,onComplete:()=>ring.destroy()});for(const e of [...this.enemies])if(Phaser.Math.Distance.Between(this.hero.x,this.hero.y,e.shape.x,e.shape.y)<320)this.hit(e,240);}
- gain(xp:number){this.xp+=xp;while(this.xp>=this.next){this.xp-=this.next;this.next=Math.round(this.next*1.22+5);this.level++;this.pending++;}if(this.pending&&!this.overlay)this.levelUp();}
- panel(title:string,options:{label:string;act:()=>void}[]){const w=this.scale.width,h=this.scale.height,p=this.add.container(w/2,h/2).setScrollFactor(0).setDepth(200);p.add(this.add.rectangle(0,0,Math.min(w-20,650),Math.min(h-20,280),0x0a1628,.97).setStrokeStyle(2,0x77baf4));p.add(this.add.text(0,-90,title,{fontFamily:'monospace',fontSize:'18px',color:'#fff'}).setOrigin(.5));options.forEach((o,i)=>{const x=(i-(options.length-1)/2)*Math.min(180,(w-40)/options.length),t=this.add.text(x,20,o.label,{fontFamily:'monospace',fontSize:'12px',color:'#fff',align:'center',backgroundColor:'#1c507e',padding:{x:8,y:18}}).setOrigin(.5).setInteractive();p.add(t);t.on('pointerdown',()=>{p.destroy();this.overlay=undefined;o.act();});});this.overlay=p;}
- levelUp(){this.panel('LEVEL UP — CHOOSE ONE',[{label:'ENERGY SABER\n+6 DAMAGE',act:()=>{this.damage+=6;this.afterLevel();}},{label:'RAPID ACTUATOR\nFASTER ATTACKS',act:()=>{this.rate=Math.max(200,this.rate*.9);this.afterLevel();}},{label:'ENERGY EXPANDER\nLARGER SLASH',act:()=>{this.range*=1.12;this.afterLevel();}}]);}
- afterLevel(){this.pending--;this.save();if(this.pending)this.levelUp();}
- pauseMenu(){if(this.overlay)return;this.save();this.panel('PAUSED',[{label:'RESUME',act:()=>{}},{label:'SAVE RUN',act:()=>this.save()}]);}
- save(){try{localStorage.setItem('this-gun-dam-phase1',JSON.stringify({x:this.hero.x,y:this.hero.y,health:this.health,level:this.level,xp:this.xp,next:this.next,damage:this.damage,range:this.range,rate:this.rate,special:this.special,seconds:this.seconds,kills:this.kills}));}catch{}}
- restore(){try{const s=JSON.parse(localStorage.getItem('this-gun-dam-phase1')||'null');if(!s)return;for(const k of ['health','level','xp','next','damage','range','rate','special','seconds','kills'] as const)if(Number.isFinite(s[k]))(this as any)[k]=s[k];if(this.free(s.x,s.y))this.hero.setPosition(s.x,s.y);this.pauseMenu();}catch{}}
- update(time:number,ms:number){if(this.overlay)return;const dt=Math.min(ms/1000,.05);this.seconds+=dt;const kb=this.input.keyboard;let dx=Number(kb?.addKey('D').isDown||kb?.addKey('RIGHT').isDown)-Number(kb?.addKey('A').isDown||kb?.addKey('LEFT').isDown),dy=Number(kb?.addKey('S').isDown||kb?.addKey('DOWN').isDown)-Number(kb?.addKey('W').isDown||kb?.addKey('UP').isDown);if(this.stick){const p=this.input.manager.pointers.find(p=>p.id===this.stick!.id);if(p){dx=Phaser.Math.Clamp((p.x-this.stick.x)/50,-1,1);dy=Phaser.Math.Clamp((p.y-this.stick.y)/50,-1,1);}}const len=Math.max(1,Math.hypot(dx,dy));dx/=len;dy/=len;const nx=this.hero.x+dx*205*dt,ny=this.hero.y+dy*205*dt;if(this.free(nx,this.hero.y))this.hero.x=nx;if(this.free(this.hero.x,ny))this.hero.y=ny;if(dx)this.hero.setScale(dx>0?1:-1,1);
- this.spawnTime+=ms;if(this.spawnTime>Math.max(140,800-this.seconds*1.5)){this.spawnTime=0;this.spawn();}
- if(time-this.lastSwing>this.rate){this.lastSwing=time;this.swing();}
- for(const e of [...this.enemies]){const a=Phaser.Math.Angle.Between(e.shape.x,e.shape.y,this.hero.x,this.hero.y),nx=e.shape.x+Math.cos(a)*62*dt,ny=e.shape.y+Math.sin(a)*62*dt;if(this.free(nx,e.shape.y))e.shape.x=nx;if(this.free(e.shape.x,ny))e.shape.y=ny;if(Phaser.Math.Distance.Between(e.shape.x,e.shape.y,this.hero.x,this.hero.y)<23&&time-this.lastHit>850){this.lastHit=time;this.health-=10;this.hero.setAlpha(.5);this.time.delayedCall(220,()=>this.hero.setAlpha(1));if(this.health<=0){this.panel('SABRA DESTROYED',[{label:'RESTART RUN',act:()=>{localStorage.removeItem('this-gun-dam-phase1');this.scene.restart();}}]);return;}}}
- for(const gem of [...this.gems]){const d=Phaser.Math.Distance.Between(gem.shape.x,gem.shape.y,this.hero.x,this.hero.y);if(d<100){const a=Phaser.Math.Angle.Between(gem.shape.x,gem.shape.y,this.hero.x,this.hero.y);gem.shape.x+=Math.cos(a)*350*dt;gem.shape.y+=Math.sin(a)*350*dt;}if(d<20){gem.shape.destroy();this.gems.splice(this.gems.indexOf(gem),1);this.gain(gem.xp);}}
- if(this.gems.length>120){const old=this.gems.splice(0,40),total=old.reduce((n,g)=>n+g.xp,0),first=old[0].shape;this.gems.push({shape:this.add.circle(first.x,first.y,9,0xa2f8ff),xp:total});old.forEach(g=>g.shape.destroy());}
- this.hud.setText('THIS GUN-DAM?  SABRA 18א\nHP '+Math.max(0,this.health)+'/100  LV '+this.level+'  XP '+this.xp+'/'+this.next+'\nTIME '+Math.floor(this.seconds/60)+':'+String(Math.floor(this.seconds%60)).padStart(2,'0')+'  KILLS '+this.kills+'\nSPECIAL '+Math.floor(this.special)+'%');this.specialBtn.setAlpha(this.special>=100?1:.5);
- this.saveTime+=dt;if(this.saveTime>=30){this.saveTime=0;this.save();}
+
+const mount=document.querySelector<HTMLDivElement>('#app')!;
+mount.innerHTML=`<main class="frame"><div id="battlefield"></div>
+<section class="hud" hidden>
+ <div class="hud-top"><div class="hud-block"><small id="callsign"></small><div class="meter hull"><i></i></div><span id="hull"></span></div>
+ <div class="mission"><small id="wave">WAVE 01</small><strong id="clock">00:00</strong><span id="kills"></span></div><button class="pause" id="pause" aria-label="Pause mission"><span aria-hidden="true"></span></button></div>
+ <div id="bossbar" hidden><small>SIEGE AUTOMATON</small><div class="meter"><i></i></div></div>
+ <div class="hud-bottom"><div class="arsenal"><div id="gear"></div><div class="meter xp"><i></i></div><small id="level"></small></div><button id="overdrive" disabled>OVERDRIVE</button></div>
+</section><div class="stick" hidden><i></i></div><section id="overlay" class="scrim" aria-live="polite"></section></main>`;
+const el=(s:string)=>mount.querySelector<HTMLElement>(s)!;
+const hud=el('.hud'), overlay=el('#overlay'), stick=el('.stick');
+const profileKey='this-gun-dam-rebuild-v1';
+function readProfile():Profile{try{const v=JSON.parse(localStorage.getItem(profileKey)||'{}');return {scrap:Number.isFinite(v.scrap)?Math.max(0,v.scrap):0,wins:Number.isFinite(v.wins)?Math.max(0,v.wins):0,best:Number.isFinite(v.best)?Math.max(0,v.best):0};}catch{return {scrap:0,wins:0,best:0};}}
+let profile=readProfile(), run:Run|undefined, selected:Mech='sabra', scene:Battle|undefined, lastOverlay='';
+const src=(key:string)=>import.meta.env.BASE_URL+'art/'+key+'.png';
+const fmt=(secs:number)=>String(Math.floor(secs/60)).padStart(2,'0')+':'+String(Math.floor(secs)%60).padStart(2,'0');
+function show(content:string){overlay.hidden=false;overlay.innerHTML=content;const btn=overlay.querySelector<HTMLButtonElement>('button.primary');btn?.focus({preventScroll:true});}
+function title(){
+ run=undefined;lastOverlay='title';hud.hidden=true;stick.hidden=true;scene?.clearActors();
+ const active=MECHS[selected];
+ const models=(Object.keys(MECHS) as Mech[]).map((k,i)=>{const m=MECHS[k];return `<button class="selector ${k===selected?'selected':''}" data-mech="${k}" aria-pressed="${k===selected}"><span class="serial">0${i+1}</span><img src="${src(k+'-0')}" alt=""><span><strong>${m.name}</strong><small>${m.role}</small></span><b aria-hidden="true">›</b></button>`;}).join('');
+ show(`<div class="panel foundry-menu"><header class="foundry-top"><div><p>FOUNDRY COMMAND</p><h1>THIS GUN-DAM<span>?</span></h1></div><div class="foundry-record"><strong>${profile.scrap} <small>SCRAP</small></strong><span>${profile.wins} MISSION CLEARS</span></div></header>
+ <div class="foundry-cols"><div class="frame-bay"><p class="label">ACTIVE FRAME <span>◆</span></p><div class="mech-display"><img src="${src(selected+'-0')}" alt="${active.name}"></div><div class="frame-brief"><div><h2>${active.name}</h2><p>${EQUIP[active.weapon].name}</p></div><strong>${active.hp}<small>HULL</small></strong></div></div>
+ <div class="selection"><p class="label">SELECT FRAME</p><div class="roster">${models}</div></div></div>
+ <footer class="foundry-foot"><div><strong>01 · FOUNDRY NINE</strong><small>SURVIVE THE SWARM · DESTROY THE BOSS</small></div><button class="primary" id="launch" aria-label="Deploy ${active.name}">DEPLOY <b>›</b></button></footer></div>`);
+ overlay.querySelectorAll<HTMLButtonElement>('[data-mech]').forEach(b=>b.onclick=()=>{selected=b.dataset.mech as Mech;title();});
+ el('#launch').onclick=start;
+}
+function start(){
+ if(!scene)return;
+ scene.clearActors();run=createRun(selected,profile.scrap);lastOverlay='';overlay.hidden=true;hud.hidden=false;scene.cameraStart();paintHUD(run);
+}
+function present(r:Run){
+ if(r.state===lastOverlay)return;lastOverlay=r.state;stick.hidden=true;
+ if(r.state==='fighting'){overlay.hidden=true;return;}
+ const shell=(tag:string,h:string,description:string,body:string)=>show(`<div class="panel mid"><p class="eyebrow"><span></span> ${tag}</p><h2>${h}</h2><p class="intro">${description}</p>${body}</div>`);
+ if(r.state==='draft'){
+  const cards=r.choices.map(id=>{const e=EQUIP[id],existing=r.gear.find(g=>g.id===id),follower=e.mount&&e.mount!==MECHS[r.mech].mount;
+   const tag=follower?(existing?'SQUAD UPGRADE':'SQUAD RECRUIT'):e.mount?'WEAPON':'SYSTEM';
+   return `<button class="draft" data-equip="${id}"><small>${tag}</small><strong>${e.name}</strong><span>${e.desc}</span>${follower?'<em>Fires from an allied support drone.</em>':''}</button>`;}).join('');
+  shell('FIELD FABRICATOR / LEVEL '+r.level,'Choose an upgrade','Time is paused. Gear that doesn’t fit your frame calls in a squad unit.',`<div class="draft-grid">${cards}</div>`);
+  overlay.querySelectorAll<HTMLButtonElement>('[data-equip]').forEach(b=>b.onclick=()=>{if(choose(r,b.dataset.equip!)){lastOverlay='';present(r);paintHUD(r);}});
+ }else if(r.state==='crate'){
+  shell('ELITE SALVAGE','Crate recovered',r.loot,'<button class="primary" id="continue">CONTINUE MISSION <b>›</b></button>');el('#continue').onclick=()=>{resume(r);lastOverlay='';present(r);};
+ }else if(r.state==='paused'){
+  shell('FLIGHT CONTROLS','Mission paused','Your frame and the swarm will hold position.','<button class="primary" id="continue">RESUME <b>›</b></button><button class="secondary" id="hangar">Back to hangar</button>');
+  el('#continue').onclick=()=>{resume(r);present(r);};el('#hangar').onclick=()=>{if(confirm('Leave this run? Unbanked salvage will be lost.'))title();};
+ }else{
+  profile=settle(r,profile);try{localStorage.setItem(profileKey,JSON.stringify(profile));}catch{}
+  shell('AFTER ACTION / FOUNDRY NINE',r.state==='won'?'Foundry secured':'Signal lost',`${MECHS[r.mech].name} · ${fmt(r.time)} · ${r.kills} robots destroyed · ${profile.scrap} scrap banked`,'<button class="primary" id="retry">DEPLOY AGAIN <b>›</b></button><button class="secondary" id="hangar">Back to hangar</button>');
+  el('#retry').onclick=start;el('#hangar').onclick=title;
  }
 }
-new Phaser.Game({type:Phaser.AUTO,parent:'app',backgroundColor:'#101923',scale:{mode:Phaser.Scale.RESIZE,autoCenter:Phaser.Scale.CENTER_BOTH,width:960,height:540},render:{pixelArt:true,antialias:false},scene:[Battle]});
+function paintHUD(r:Run){
+ el('#callsign').textContent=MECHS[r.mech].name.toUpperCase();el('#hull').textContent=`${Math.ceil(r.hp)} / ${r.maxHp}`;
+ el('.hull i').style.width=`${r.hp/r.maxHp*100}%`;el('.xp i').style.width=`${r.xp/r.next*100}%`;
+ el('#wave').textContent=r.boss?'BOSS SIGNAL':`WAVE ${String(Math.floor(r.time/45)+1).padStart(2,'0')}`;
+ el('#clock').textContent=fmt(r.time);el('#kills').textContent=r.kills+' KILLS';
+ el('#level').textContent=`LEVEL ${r.level}  /  ${r.boss?'DESTROY THE BOSS':fmt(BOSS_AT)+' TO BOSS'}`;
+ const over=el('#overdrive') as HTMLButtonElement;over.disabled=r.special<100;over.textContent=`OVERDRIVE ${r.special}%`;
+ const gear=r.gear.map(g=>`${EQUIP[g.id].name} · ${g.follower?'SQUAD':g.level}`).join(' / ');if(el('#gear').textContent!==gear)el('#gear').textContent=gear;
+ const boss=r.bots.find(b=>b.type==='boss');el('#bossbar').hidden=!boss;if(boss)el('#bossbar i').style.width=`${Math.max(0,boss.hp/boss.maxHp*100)}%`;
+}
+function pause(){if(run?.state==='fighting'){run.state='paused';present(run);}}
+el('#pause').onclick=pause;el('#overdrive').onclick=()=>{if(run)activate(run);};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
+class Battle extends Phaser.Scene{
+ hero!:Phaser.GameObjects.Image;ground!:Phaser.GameObjects.Graphics;effects!:Phaser.GameObjects.Graphics;botImages=new Map<number, Phaser.GameObjects.Image>();followers:Phaser.GameObjects.Image[]=[];
+ keys?:Record<string,Phaser.Input.Keyboard.Key>; pointer?:{id:number;x:number;y:number;dx:number;dy:number};shown=0;face=false;
+ constructor(){super('Battle');}
+ preload(){for(const m of Object.keys(MECHS))for(let i=0;i<3;i++)this.load.image(m+'-'+i,src(m+'-'+i));}
+ create(){
+  scene=this;buildBotTextures(this);paintArena(this);
+  this.ground=this.add.graphics().setDepth(1);this.effects=this.add.graphics().setDepth(10000);
+  this.hero=this.add.image(0,0,'sabra-0').setOrigin(.5,.79).setVisible(false);
+  this.cameras.main.centerOn(0,0);
+  this.input.addPointer(1);
+  this.keys=this.input.keyboard?.addKeys('W,A,S,D,UP,LEFT,DOWN,RIGHT') as typeof this.keys;
+  this.input.keyboard?.on('keydown-ESC',pause);this.input.keyboard?.on('keydown-SPACE',()=>{if(run)activate(run);});
+  const stop=()=>{this.pointer=undefined;stick.hidden=true;};
+  this.game.canvas.addEventListener('pointercancel',stop);window.addEventListener('blur',stop);
+  this.input.on('pointerdown',(p:Phaser.Input.Pointer)=>{if(run?.state==='fighting'&&!this.pointer){this.pointer={id:p.id,x:p.x,y:p.y,dx:0,dy:0};stick.style.left=p.x+'px';stick.style.top=p.y+'px';stick.hidden=false;stick.firstElementChild?.removeAttribute('style');}});
+  this.input.on('pointermove',(p:Phaser.Input.Pointer)=>{const s=this.pointer;if(!s||s.id!==p.id)return;const dx=p.x-s.x,dy=p.y-s.y,f=Math.max(38,Math.hypot(dx,dy));s.dx=dx/f;s.dy=dy/f;(stick.firstElementChild as HTMLElement).style.transform=`translate(${s.dx*22}px,${s.dy*22}px)`;});
+  this.input.on('pointerup',(p:Phaser.Input.Pointer)=>{if(this.pointer?.id===p.id)stop();});
+  title();
+ }
+ clearActors(){this.botImages.forEach(i=>i.destroy());this.botImages.clear();this.followers.forEach(i=>i.destroy());this.followers=[];this.hero?.setVisible(false);this.ground?.clear();this.effects?.clear();this.pointer=undefined;}
+ cameraStart(){this.face=false;this.hero.setPosition(0,0).setVisible(true);this.cameras.main.centerOn(0,0);}
+ update(time:number,delta:number){
+  const r=run;if(!r)return;
+  const key=(...names:string[])=>Number(names.some(k=>this.keys?.[k]?.isDown));
+  if(r.state==='fighting'){
+    step(r,Math.min(delta/1000,.1),{x:this.pointer?.dx??key('D','RIGHT')-key('A','LEFT'),y:this.pointer?.dy??key('S','DOWN')-key('W','UP')});
+    this.draw(r,time);
+  }else this.pointer=undefined;
+  if(lastOverlay!==r.state)present(r);
+  if(time-this.shown>110){this.shown=time;paintHUD(r);}
+ }
+ draw(r:Run,time:number){
+  this.cameras.main.centerOn(r.x,r.y);
+  const walk=Math.abs(r.dx)+Math.abs(r.dy)>.1;if(Math.abs(r.dx)>.05)this.face=r.dx<0;
+  const frame=walk?1+Math.floor(r.time*9)%2:0;
+  this.hero.setPosition(r.x,r.y-(walk?Math.sin(r.time*19)*1.4:Math.sin(r.time*5))).setTexture(r.mech+'-'+frame).setDepth(r.y+1200).setFlipX(this.face).setAlpha(r.hurt>0&&Math.floor(time/65)%2?.62:1).setScale(.88);
+  const g=this.ground.clear();this.effects.clear();
+  g.lineStyle(1,0x68acc7,.45).strokeCircle(r.x,r.y+5,26);g.fillStyle(0x090f19,.62).fillEllipse(r.x,r.y+9,35,12);
+  for(const p of r.drops){
+   if(p.kind==='crate'){g.fillStyle(0xe4a65b,.14).fillCircle(p.x,p.y,22);g.fillStyle(0x2e2225).fillRect(p.x-12,p.y-8,24,16);g.lineStyle(2,0xffbc69).strokeRect(p.x-12,p.y-8,24,16);g.fillStyle(0xffdb95).fillRect(p.x-2,p.y-3,4,6);}
+   else{g.fillStyle(0x42e5ef,.12).fillCircle(p.x,p.y,9);g.fillStyle(0x57d8ef).fillTriangle(p.x-4,p.y,p.x,p.y-5,p.x+4,p.y).fillTriangle(p.x-4,p.y,p.x,p.y+5,p.x+4,p.y);g.fillStyle(0xc4ffff).fillRect(p.x-1,p.y-2,2,3);}
+  }
+  const active=new Set<number>();
+  for(const b of r.bots){if(b.hp<=0)continue;active.add(b.id);let im=this.botImages.get(b.id);if(!im){im=this.add.image(b.x,b.y,b.type+'-0').setOrigin(.5,.75);this.botImages.set(b.id,im);}
+    const s=b.type==='boss'?2.55:b.type==='elite'?1.35:.92;
+    im.setPosition(b.x,b.y).setTexture(b.type+'-'+Math.floor(r.time*7+b.id)%2).setDepth(b.y+1200).setScale(s).setFlipX(b.x<r.x);
+    g.fillStyle(0x08101b,.6).fillEllipse(b.x,b.y+6,26*s,9*s);
+    if(b.type==='elite'||b.type==='boss'){g.lineStyle(2,b.type==='boss'?0xff725b:0xe8ac65,.6).strokeCircle(b.x,b.y,21*s);}
+  }
+  for(const [id,img] of this.botImages){if(!active.has(id)){img.destroy();this.botImages.delete(id);}}
+  const allies=r.gear.filter(item=>item.follower);
+  for(const [i,w] of allies.entries()){
+    const at=squadOrigin(r,w),y=at.y-7+Math.sin(r.time*6+i)*2;
+    const bank=w.id==='rail'||w.id==='siege'?'hercules':w.id==='saber'||w.id==='crescent'?'sabra':'mystic';
+    if(!this.followers[i])this.followers[i]=this.add.image(at.x,y,bank+'-0').setAlpha(.82).setScale(.51);
+    this.followers[i].setTexture(bank+'-'+frame).setFlipX(this.face).setPosition(at.x,y).setDepth(y+1200);
+    g.lineStyle(1,0x88d7a8,.7).strokeCircle(at.x,at.y+9,12);
+  }
+  for(const s of r.shots){this.effects.fillStyle(0xff5f53,.15).fillCircle(s.x,s.y,10);this.effects.fillStyle(0xffc283).fillCircle(s.x,s.y,4);}
+  for(const e of r.fx)effect(this.effects,e);
+ }
+}
+new Phaser.Game({type:Phaser.AUTO,parent:'battlefield',backgroundColor:'#151f2c',scale:{mode:Phaser.Scale.RESIZE,width:960,height:540},render:{pixelArt:true,antialias:false},scene:[Battle],fps:{target:60}});

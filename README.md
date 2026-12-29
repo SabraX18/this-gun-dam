@@ -1,25 +1,19 @@
 # This Gun-Dam?
 
-Phase 1 mobile-first Phaser/TypeScript prototype for Sabra 18א.
+Mobile-first 2D mech survival game. This branch rebuilds the existing Phaser/TypeScript prototype without replacing its live deployment or its local save.
 
-## Run
+## Play the Foundry Nine mission
+- Pick Sabra 18X, Hercules H2, or Mystic X7. Each starts with a different weapon and different mobility/armor.
+- Drag anywhere on the battlefield to move. On desktop, use WASD or the arrow keys. Weapons fire automatically. Tap **Overdrive** (or Space) when charged.
+- Collect energy to draft upgrades. A weapon that does not fit your frame calls in an allied mech, which uses and upgrades that weapon.
+- Elite robots drop crates. A level-five weapon plus its matching system can evolve when you pick up a crate.
+- The final automaton arrives at 6:00. Destroy it to clear the mission. Scrap and personal records are saved on win or loss; this build does not resume active runs after reload.
 
-```bash
-npm install
+```sh
+npm ci
+npm test
+npm run build
 npm run dev
 ```
 
-Open the local Vite address in a browser. For phone testing, use the Vite network URL on the same Wi-Fi, and rotate to landscape.
-
-## Controls
-
-- Mobile: drag on the left half to move; tap SPECIAL when charged.
-- Desktop testing: WASD or arrow keys; Space for special.
-- Energy Saber attacks the nearest enemy automatically. Collect glowing energy cores to level up, and select one of three upgrades.
-- Pause via the upper-right button. Local save snapshots are made every 30 seconds.
-
-## Status
-
-Phase 1 **prototype code committed, not yet built or device-tested**. Current art is procedural placeholder pixel-style graphics. Includes basic map, movement, enemy swarms, auto saber, XP drops and merging, simple three-choice upgrades, Crescent Slash, and local save snapshots.
-
-Still to build: complete eight-weapon and eight-passive roster, evolution chests, final boss and full 30-minute wave balance, permanent mastery, robust save export/import, production sprites/audio, and mobile QA. Hercules H2 and Mystic X7 are benched. No deployment configured.
+This is the first mission, not feature parity with Warhammer Survivors. Full-length stages, more enemy families, equipment, relics, secrets and modes are tracked in [the design brief](docs/survivors-rebuild.md). No Warhammer files were used. The three player models use the project's existing design and sprite art; original robot sprites, stage and UI were built for this project.
