@@ -14,6 +14,7 @@ export type Run={upgrade?:{title:string;lines:string[];until:number};saberStrike
 export type Profile={scrap:number;wins:number;best:number};
 export const BOSS_AT=360;
 export const ARENA=CARRIER_EDGE;
+const SABRA_START_ARC=108, SABRA_ARC_PER_SWEEP=24, SABRA_MAX_ARC=204;
 export const EQUIP:Record<string,{name:string;desc:string;mount?:string;from?:string;recipe?:string;max:number}> = {
   quickSweep:{name:'Quick Sweep',desc:'Covers a wider arc with less time between strikes.',max:4},
   longEdge:{name:'Long Edge',desc:'Hits harder and reaches farther without widening the swipe.',max:4},
@@ -66,7 +67,7 @@ export function equip(r:Run,id:string){
 function swordUpgrade(g:Gear,id:string):Gear{
  return {...g,level:g.level+1,sweep:(g.sweep??0)+Number(id==='quickSweep'),edge:(g.edge??0)+Number(id==='longEdge')};
 }
-export function weaponStats(r:Pick<Run,'passives'>,g:Pick<Gear,'id'|'level'|'sweep'|'edge'>){
+export function weaponStats(r:Pick<Run,'passives'>,g:Pick<Gear,'id'|'level'|'sweep'|'edge'> & Partial<Pick<Gear,'follower'>>){
  const sweep=g.sweep??0,edge=g.edge??0,plain=Math.max(0,g.level-1-sweep-edge);
  const [hit,range,cooldown]=g.id==='saber'?[31,87+plain*4+edge*14,.76]:g.id==='crescent'?[108,151+edge*14,.5]:
    g.id==='rail'?[51,282,1.05]:g.id==='siege'?[158,405,.84]:g.id==='halo'?[102,163,.55]:[24,103+g.level*5,.64];
@@ -74,7 +75,7 @@ export function weaponStats(r:Pick<Run,'passives'>,g:Pick<Gear,'id'|'level'|'swe
  const power=blade?edge+plain:g.level-1;
  return {damage:hit*(1+(r.passives.flux??0)*.13)*(1+power*.32),
    range,cooldown:cooldown*(blade?.88**sweep:1)/(1+(r.passives.actuator??0)*.12),
-   arc:g.id==='crescent'?2*Math.PI:(132+24*sweep)*Math.PI/180};
+   arc:g.id==='crescent'?2*Math.PI:(g.follower?132:Math.min(SABRA_MAX_ARC,SABRA_START_ARC+SABRA_ARC_PER_SWEEP*sweep))*Math.PI/180};
 }
 const statNum=(n:number,precision=0)=>Number(n.toFixed(precision)).toString();
 export function upgradePreview(r:Run,id:string){
@@ -90,7 +91,7 @@ export function upgradePreview(r:Run,id:string){
    return {title,lines};
  }
  if(e.mount){
-   const next=weaponStats(r,{...g,id,level:g?Math.min(e.max,g.level+1):1});
+   const next=weaponStats(r,{...g,id,follower:g?.follower??e.mount!==MECHS[r.mech].mount,level:g?Math.min(e.max,g.level+1):1});
    const before=g?weaponStats(r,g):undefined;
    title+=g?' · Rank '+Math.min(e.max,g.level+1):(e.mount!==MECHS[r.mech].mount?' · Squad joined':' · Equipped');
    lines.push((before?statNum(before.damage)+' → ':'')+statNum(next.damage)+' damage / hit');
