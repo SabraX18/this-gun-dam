@@ -3,6 +3,7 @@ import { activate, BOSS_AT, choose, createRun, EQUIP, MECHS, resume, settle, squ
 import type { Mech, Profile, Run } from './run';
 import { buildBotTextures, effect, paintArena } from './visuals';
 import { sectorAt } from './orbit';
+import { makeSabraRig, drawSabraRig } from './sabra-sprite';
 import './style.css';
 
 const mount=document.querySelector<HTMLDivElement>('#app')!;
@@ -76,14 +77,14 @@ function pause(){if(run?.state==='fighting'){run.state='paused';present(run);}}
 el('#pause').onclick=pause;el('#overdrive').onclick=()=>{if(run)activate(run);};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
 class Battle extends Phaser.Scene{
- deck!:(x:number,y:number)=>void;hero!:Phaser.GameObjects.Image;ground!:Phaser.GameObjects.Graphics;effects!:Phaser.GameObjects.Graphics;botImages=new Map<number, Phaser.GameObjects.Image>();followers:Phaser.GameObjects.Image[]=[];
+ deck!:(x:number,y:number)=>void;sabraBlade!:Phaser.GameObjects.Graphics;hero!:Phaser.GameObjects.Image;ground!:Phaser.GameObjects.Graphics;effects!:Phaser.GameObjects.Graphics;botImages=new Map<number, Phaser.GameObjects.Image>();followers:Phaser.GameObjects.Image[]=[];
  keys?:Record<string,Phaser.Input.Keyboard.Key>; pointer?:{id:number;x:number;y:number;dx:number;dy:number};shown=0;face=false;
  constructor(){super('Battle');}
  preload(){for(const m of Object.keys(MECHS))for(let i=0;i<3;i++)this.load.image(m+'-'+i,src(m+'-'+i));}
  create(){
   scene=this;buildBotTextures(this);this.deck=paintArena(this);this.deck(0,0);
   this.ground=this.add.graphics().setDepth(1);this.effects=this.add.graphics().setDepth(10000);
-  this.hero=this.add.image(0,0,'sabra-0').setOrigin(.5,.79).setVisible(false);
+  this.hero=this.add.image(0,0,'sabra-0').setOrigin(.5,.79).setVisible(false);this.sabraBlade=makeSabraRig(this);
   this.cameras.main.centerOn(0,0);
   this.input.addPointer(1);
   this.keys=this.input.keyboard?.addKeys('W,A,S,D,UP,LEFT,DOWN,RIGHT') as typeof this.keys;
@@ -95,7 +96,7 @@ class Battle extends Phaser.Scene{
   this.input.on('pointerup',(p:Phaser.Input.Pointer)=>{if(this.pointer?.id===p.id)stop();});
   title();
  }
- clearActors(){this.botImages.forEach(i=>i.destroy());this.botImages.clear();this.followers.forEach(i=>i.destroy());this.followers=[];this.hero?.setVisible(false);this.ground?.clear();this.effects?.clear();this.pointer=undefined;}
+ clearActors(){this.botImages.forEach(i=>i.destroy());this.botImages.clear();this.followers.forEach(i=>i.destroy());this.followers=[];this.hero?.setVisible(false);this.sabraBlade?.clear().setVisible(false);this.ground?.clear();this.effects?.clear();this.pointer=undefined;}
  cameraStart(){this.face=false;this.hero.setPosition(0,0).setVisible(true);this.cameras.main.centerOn(0,0);}
  update(time:number,delta:number){
   const r=run;if(!r)return;
@@ -111,7 +112,9 @@ class Battle extends Phaser.Scene{
   this.cameras.main.centerOn(r.x,r.y);this.deck(r.x,r.y);
   const walk=Math.abs(r.dx)+Math.abs(r.dy)>.1;if(Math.abs(r.dx)>.05)this.face=r.dx<0;
   const frame=walk?1+Math.floor(r.time*9)%2:0;
-  this.hero.setPosition(r.x,r.y-(walk?Math.sin(r.time*19)*1.4:Math.sin(r.time*5))).setTexture(r.mech+'-'+frame).setDepth(r.y+1200).setFlipX(this.face).setAlpha(r.hurt>0&&Math.floor(time/65)%2?.62:1).setScale(.88);
+  const alpha=r.hurt>0&&Math.floor(time/65)%2?.62:1;
+  if(r.mech==='sabra')drawSabraRig(this.hero,this.sabraBlade,r,this.face,alpha);
+  else this.hero.setPosition(r.x,r.y-(walk?Math.sin(r.time*19)*1.4:Math.sin(r.time*5))).setTexture(r.mech+'-'+frame).setOrigin(.5,.79).setDepth(r.y+1200).setFlipX(this.face).setAlpha(alpha).setScale(.88);
   const g=this.ground.clear();this.effects.clear();
   g.lineStyle(1,0x68acc7,.45).strokeCircle(r.x,r.y+5,26);g.fillStyle(0x090f19,.62).fillEllipse(r.x,r.y+9,35,12);
   for(const p of r.drops){

@@ -1,0 +1,2 @@
+# Sabra animation
+Preserve Sabra's white-blue armor, wings, and 16-bit palette. Rig the approved sprite at runtime so the two feet cycle independently, and give the held blade a close-range ready/strike/recovery pose. Drive strike angle and timing from the actual damage event, preserving combat rules and never playing the hero pose from a squad follower. Animate on simulation time so pause freezes the pose. Verify with unit tests, a real phone-width combat capture, and the existing private Orbit Breaker playtest.

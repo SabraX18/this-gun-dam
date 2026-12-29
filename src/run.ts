@@ -10,7 +10,7 @@ export type Bot={id:number;type:BotType;x:number;y:number;hp:number;maxHp:number
 type Gear={id:string;level:number;follower:boolean;ready:number};
 type Pickup={x:number;y:number;kind:'xp'|'crate';value:number};
 export type Effect={type:'arc'|'line'|'ring'|'burst';x:number;y:number;tx:number;ty:number;color:number;life:number};
-export type Run={mech:Mech;state:'fighting'|'draft'|'crate'|'paused'|'won'|'lost';time:number;x:number;y:number;dx:number;dy:number;hp:number;maxHp:number;xp:number;next:number;level:number;queued:number;choices:string[];gear:Gear[];passives:Record<string,number>;bots:Bot[];drops:Pickup[];fx:Effect[];shots:{x:number;y:number;vx:number;vy:number;life:number}[];kills:number;spawn:number;nextId:number;boss:boolean;elite:number;rng:number;hurt:number;settled:boolean;loot:string;special:number};
+export type Run={saberStrike?:{time:number;angle:number};mech:Mech;state:'fighting'|'draft'|'crate'|'paused'|'won'|'lost';time:number;x:number;y:number;dx:number;dy:number;hp:number;maxHp:number;xp:number;next:number;level:number;queued:number;choices:string[];gear:Gear[];passives:Record<string,number>;bots:Bot[];drops:Pickup[];fx:Effect[];shots:{x:number;y:number;vx:number;vy:number;life:number}[];kills:number;spawn:number;nextId:number;boss:boolean;elite:number;rng:number;hurt:number;settled:boolean;loot:string;special:number};
 export type Profile={scrap:number;wins:number;best:number};
 export const BOSS_AT=360;
 export const ARENA=CARRIER_EDGE;
@@ -90,7 +90,7 @@ function fire(r:Run,g:Gear){
   const put=(type:Effect['type'],tx:number,ty:number,color:number)=>r.fx.push({type,x,y,tx,ty,color,life:.32});
   if(g.id==='saber'||g.id==='crescent'){
     const evo=g.id==='crescent', range=evo?151:83+g.level*4;if(dist>range)return;
-    g.ready=(evo?.5:.76)/haste;put(evo?'ring':'arc',range,angles,evo?0xa5f9ff:0x64c8ff);
+    g.ready=(evo?.5:.76)/haste;if(r.mech==='sabra'&&!g.follower)r.saberStrike={time:r.time,angle:angles};put(evo?'ring':'arc',range,angles,evo?0xa5f9ff:0x64c8ff);
     for(const b of r.bots){const dx=b.x-x,dy=b.y-y,br=n(dx,dy);if(br<range+10&&(evo||br<15||(dx*ux+dy*uy)/br>.37))damage(r,b,(evo?108:31)*d);}
   }else if(g.id==='rail'||g.id==='siege'){
     const evo=g.id==='siege',range=evo?405:282,width=evo?26:12;if(dist>range)return;
