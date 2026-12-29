@@ -1,3 +1,4 @@
+import { weaponStats } from './run.ts';
 import type { Run } from './run';
 type Phase='idle'|'ready'|'strike'|'recover';
 const approach=(a:number,b:number,p:number)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*Math.max(0,Math.min(1,p));
@@ -18,7 +19,7 @@ export function sabraPose(r:Run,faceLeft=false){
  }
  const g=r.gear.find(item=>!item.follower&&(item.id==='saber'||item.id==='crescent'));
  if(g&&g.ready<.14){
-   const range=g.id==='crescent'?151:83+g.level*4;
+   const range=weaponStats(r,g).range;
    let min=range+19, dir=0;
    for(const b of r.bots){if(b.hp<=0)continue;const dx=b.x-r.x,dy=b.y-r.y,d=Math.hypot(dx,dy);if(d<min){min=d;dir=Math.atan2(dy,dx);}}
    if(min<range+19){const side=Math.cos(dir)<0?-1:1;return {...base,phase:'ready' as const,blade:dir-side*1.05,reach:.33,lean:-side*2,torso:-side*.11};}

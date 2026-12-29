@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { activate, BOSS_AT, choose, createRun, EQUIP, MECHS, resume, settle, squadOrigin, step, upgradePreview } from './run';
+import { activate, BOSS_AT, choose, createRun, EQUIP, MECHS, resume, settle, squadOrigin, step, upgradePreview, isSwordPick } from './run';
 import type { Mech, Profile, Run } from './run';
 import { buildBotTextures, effect, paintArena } from './visuals';
 import { sectorAt } from './orbit';
@@ -49,7 +49,7 @@ function present(r:Run){
  const shell=(tag:string,h:string,description:string,body:string)=>show(`<div class="panel mid"><p class="eyebrow"><span></span> ${tag}</p><h2>${h}</h2><p class="intro">${description}</p>${body}</div>`);
  if(r.state==='draft'){
   const cards=r.choices.map(id=>{const e=EQUIP[id],existing=r.gear.find(g=>g.id===id),follower=e.mount&&e.mount!==MECHS[r.mech].mount;
-   const tag=follower?(existing?'SQUAD UPGRADE':'SQUAD RECRUIT'):e.mount?'WEAPON':'SYSTEM';
+   const tag=isSwordPick(id)?'SWORD UPGRADE':follower?(existing?'SQUAD UPGRADE':'SQUAD RECRUIT'):e.mount?'WEAPON':'SYSTEM';
    const info=upgradePreview(r,id);
    return `<button class="draft" data-equip="${id}"><small>${tag}</small><strong>${e.name}${existing?' · Rank '+(existing.level+1):''}</strong><span>${e.desc}</span><em class="gain">${info.lines.join(' · ')}</em></button>`;}).join('');
   shell('FIELD FABRICATOR / LEVEL '+r.level,'Choose an upgrade','Time is paused. Gear that doesn’t fit your frame calls in a squad unit.',`<div class="draft-grid">${cards}</div>`);

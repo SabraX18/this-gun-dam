@@ -102,8 +102,12 @@ export function effect(g:Phaser.GameObjects.Graphics,e:Effect){
  if(e.type==='line'){
    g.lineStyle(13+bonus*2,e.color,a*.22).lineBetween(e.x,e.y,e.tx,e.ty);g.lineStyle(4+bonus,0xfff1dc,a).lineBetween(e.x,e.y,e.tx,e.ty);
  }else if(e.type==='arc'){
-   g.lineStyle(12+bonus*2,e.color,a*.35);g.beginPath().arc(e.x,e.y,e.tx,e.ty-1.12,e.ty+1.12).strokePath();
-   g.lineStyle(3+bonus,0xe3fcff,a);g.beginPath().arc(e.x,e.y,e.tx-6,e.ty-1.08,e.ty+1.08).strokePath();
+   const half=e.angle??1.12,start=e.ty-half,end=e.ty+half;
+   const ring=(radius:number,width:number,color:number,alpha:number)=>{g.lineStyle(width,color,alpha);g.beginPath().arc(e.x,e.y,radius,start,end).strokePath();};
+   ring(e.tx-5,10+bonus*2,e.color,a*.38);
+   ring(e.tx-2,4+bonus,0xafeeff,a);
+   ring(e.tx-10,2,0x388ffa,a*.82);
+   for(const t of [start,end])g.fillStyle(0xe3fcff,a).fillRect(e.x+Math.cos(t)*(e.tx-2)-2,e.y+Math.sin(t)*(e.tx-2)-2,4,4);
  }else{
    const radius=e.tx*(e.type==='burst'?1.25-a*.45:1-a*.12);
    g.fillStyle(e.color,a*.08).fillCircle(e.x,e.y,radius);g.lineStyle(e.type==='burst'?2:4+bonus,e.color,a*.8).strokeCircle(e.x,e.y,radius);

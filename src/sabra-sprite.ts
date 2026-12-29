@@ -40,7 +40,7 @@ export function drawSabraRig(art:Phaser.GameObjects.Image,rig:ReturnType<typeof 
  torso.setVisible(true).setPosition(r.x+pose.lean,y-11+pose.bob*.88).setDepth(depth+.05).setRotation(pose.torso).setFlipX(targetFace).setAlpha(alpha);
  blade.clear().setVisible(true).setDepth(depth+0.1).setAlpha(alpha);
  const ox=r.x+pose.lean+side*9+15*Math.sin(pose.torso),oy=y-26+pose.bob*.8,ux=Math.cos(pose.blade),uy=Math.sin(pose.blade);
- const hx=ox+ux*(4+12*pose.reach),hy=oy+uy*(7+12*pose.reach),len=32+(pose.phase==='strike'?7:0);
+ const hx=ox+ux*(4+12*pose.reach),hy=oy+uy*(7+12*pose.reach),len=32+(r.gear.find(g=>!g.follower&&(g.id==='saber'||g.id==='crescent'))?.edge??0)*4+(pose.phase==='strike'?7:0);
  const x1=Math.round(hx),y1=Math.round(hy),tipX=Math.round(hx+ux*len),tipY=Math.round(hy+uy*len);
  // A discrete pixel stroke rather than a smooth sword vector at sprite scale.
  const b=(x:number,y:number,w:number,c:number,a=1)=>blade.fillStyle(c,a).fillRect(Math.round(x)-Math.floor(w/2),Math.round(y)-Math.floor(w/2),w,w);

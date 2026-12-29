@@ -7,14 +7,16 @@ export const MECHS = {
 export type Mech = keyof typeof MECHS;
 export type BotType='crawler'|'charger'|'turret'|'elite'|'boss';
 export type Bot={id:number;type:BotType;x:number;y:number;hp:number;maxHp:number;cool:number};
-type Gear={id:string;level:number;follower:boolean;ready:number};
+type Gear={id:string;level:number;follower:boolean;ready:number;sweep?:number;edge?:number};
 type Pickup={x:number;y:number;kind:'xp'|'crate';value:number};
-export type Effect={grade?:number;type:'arc'|'line'|'ring'|'burst';x:number;y:number;tx:number;ty:number;color:number;life:number};
+export type Effect={grade?:number;angle?:number;type:'arc'|'line'|'ring'|'burst';x:number;y:number;tx:number;ty:number;color:number;life:number};
 export type Run={upgrade?:{title:string;lines:string[];until:number};saberStrike?:{time:number;angle:number};mech:Mech;state:'fighting'|'draft'|'crate'|'paused'|'won'|'lost';time:number;x:number;y:number;dx:number;dy:number;hp:number;maxHp:number;xp:number;next:number;level:number;queued:number;choices:string[];gear:Gear[];passives:Record<string,number>;bots:Bot[];drops:Pickup[];fx:Effect[];shots:{x:number;y:number;vx:number;vy:number;life:number}[];kills:number;spawn:number;nextId:number;boss:boolean;elite:number;rng:number;hurt:number;settled:boolean;loot:string;special:number};
 export type Profile={scrap:number;wins:number;best:number};
 export const BOSS_AT=360;
 export const ARENA=CARRIER_EDGE;
 export const EQUIP:Record<string,{name:string;desc:string;mount?:string;from?:string;recipe?:string;max:number}> = {
+  quickSweep:{name:'Quick Sweep',desc:'Covers a wider arc with less time between strikes.',max:4},
+  longEdge:{name:'Long Edge',desc:'Hits harder and reaches farther without widening the swipe.',max:4},
   saber:{name:'Beam Saber',desc:'Sweeps a wide arc at nearby enemies.',mount:'blade',recipe:'flux',max:5},
   rail:{name:'Rail Burst',desc:'Pierces a line of armored targets.',mount:'heavy',recipe:'actuator',max:5},
   bits:{name:'Funnel Bits',desc:'Orbiting emitters pulse at close range.',mount:'remote',recipe:'plating',max:5},
@@ -36,8 +38,11 @@ export function createRun(mech:Mech,scrap=0,seed=Date.now()):Run{
   const m=MECHS[mech],maxHp=m.hp+Math.min(24,Math.floor(scrap/60)*3);
   return {mech,state:'fighting',time:0,x:0,y:0,dx:0,dy:0,hp:maxHp,maxHp,xp:0,next:8,level:1,choices:[],queued:0,gear:[{id:m.weapon,level:1,follower:false,ready:0}],passives:{},bots:[],drops:[],fx:[],shots:[],kills:0,spawn:.18,nextId:1,boss:false,elite:0,rng:seed>>>0,hurt:0,settled:false,loot:'',special:0};
 }
+export const isSwordPick=(id:string)=>id==='quickSweep'||id==='longEdge';
 function draft(r:Run){
   const pool=base.filter(id=>(r.gear.find(g=>g.id===id)?.level??r.passives[id]??0)<EQUIP[id].max&&!r.gear.some(g=>EQUIP[g.id].from===id));
+  const sword=r.gear.find(g=>g.id==='saber'&&!g.follower);
+  if(sword&&sword.level<5)pool.splice(pool.indexOf('saber'),1,'quickSweep','longEdge');
   const out:string[]=[];while(pool.length&&out.length<3)out.push(pool.splice(Math.floor(roll(r)*pool.length),1)[0]);
   if(out.length<3&&r.hp<r.maxHp)out.push('repair');
   if(!out.length){r.queued=0;r.choices=[];return;}
@@ -49,22 +54,43 @@ export function addXP(r:Run,xp:number){
 }
 export function equip(r:Run,id:string){
   const e=EQUIP[id];if(!e)return;
+  if(isSwordPick(id)){
+   const sword=r.gear.find(g=>g.id==='saber'&&!g.follower);
+   if(!sword||sword.level>=5)return;
+   Object.assign(sword,swordUpgrade(sword,id));return;
+  }
   if(e.mount){const current=r.gear.find(g=>g.id===id);if(current)current.level=Math.min(e.max,current.level+1);else r.gear.push({id,level:1,follower:e.mount!==MECHS[r.mech].mount,ready:0});}
   else if(id==='repair')r.hp=Math.min(r.maxHp,r.hp+28);
   else if((r.passives[id]??0)<e.max){r.passives[id]=(r.passives[id]??0)+1;if(id==='plating'){r.maxHp+=13;r.hp=Math.min(r.maxHp,r.hp+24);}}
 }
-export function weaponStats(r:Pick<Run,'passives'>,g:Pick<Gear,'id'|'level'>){
- const [hit,range,cooldown]=g.id==='saber'?[31,83+g.level*4,.76]:g.id==='crescent'?[108,151,.5]:
+function swordUpgrade(g:Gear,id:string):Gear{
+ return {...g,level:g.level+1,sweep:(g.sweep??0)+Number(id==='quickSweep'),edge:(g.edge??0)+Number(id==='longEdge')};
+}
+export function weaponStats(r:Pick<Run,'passives'>,g:Pick<Gear,'id'|'level'|'sweep'|'edge'>){
+ const sweep=g.sweep??0,edge=g.edge??0,plain=Math.max(0,g.level-1-sweep-edge);
+ const [hit,range,cooldown]=g.id==='saber'?[31,87+plain*4+edge*14,.76]:g.id==='crescent'?[108,151+edge*14,.5]:
    g.id==='rail'?[51,282,1.05]:g.id==='siege'?[158,405,.84]:g.id==='halo'?[102,163,.55]:[24,103+g.level*5,.64];
- return {damage:hit*(1+(r.passives.flux??0)*.13)*(1+(g.level-1)*.32),
-   range,cooldown:cooldown/(1+(r.passives.actuator??0)*.12)};
+ const blade=g.id==='saber'||g.id==='crescent';
+ const power=blade?edge+plain:g.level-1;
+ return {damage:hit*(1+(r.passives.flux??0)*.13)*(1+power*.32),
+   range,cooldown:cooldown*(blade?.88**sweep:1)/(1+(r.passives.actuator??0)*.12),
+   arc:g.id==='crescent'?2*Math.PI:(132+24*sweep)*Math.PI/180};
 }
 const statNum=(n:number,precision=0)=>Number(n.toFixed(precision)).toString();
 export function upgradePreview(r:Run,id:string){
  const e=EQUIP[id],g=r.gear.find(item=>item.id===id),current=r.passives[id]??0,lines:string[]=[];
  let title=e.name;
+ if(isSwordPick(id)){
+   const g=r.gear.find(item=>item.id==='saber'&&!item.follower);
+   if(!g||g.level>=5)return {title,lines:['Requires an unevolved Beam Saber below Rank 5']};
+   const a=weaponStats(r,g),b=weaponStats(r,swordUpgrade(g,id));
+   title+=' · Saber Rank '+(g.level+1);
+   if(id==='quickSweep')lines.push(statNum(a.arc*180/Math.PI)+'° → '+statNum(b.arc*180/Math.PI)+'° arc',a.cooldown.toFixed(2)+'s → '+b.cooldown.toFixed(2)+'s between swings');
+   else lines.push(statNum(a.damage)+' → '+statNum(b.damage)+' damage / hit',a.range+' → '+b.range+' reach');
+   return {title,lines};
+ }
  if(e.mount){
-   const next=weaponStats(r,{id,level:g?Math.min(e.max,g.level+1):1});
+   const next=weaponStats(r,{...g,id,level:g?Math.min(e.max,g.level+1):1});
    const before=g?weaponStats(r,g):undefined;
    title+=g?' · Rank '+Math.min(e.max,g.level+1):(e.mount!==MECHS[r.mech].mount?' · Squad joined':' · Equipped');
    lines.push((before?statNum(before.damage)+' → ':'')+statNum(next.damage)+' damage / hit');
@@ -82,12 +108,16 @@ export function upgradePreview(r:Run,id:string){
 }
 export function choose(r:Run,id:string){
   if(r.state!=='draft'||!r.choices.includes(id))return false;
+  if(isSwordPick(id)&&!r.gear.some(g=>g.id==='saber'&&!g.follower&&g.level<5))return false;
   const result=upgradePreview(r,id);equip(r,id);r.upgrade={...result,until:r.time+3.8};r.choices=[];r.queued--;r.state='fighting';if(r.queued)draft(r);return true;
 }
 export function openCrate(r:Run){
   const g=r.gear.find(g=>EQUIP[g.id].recipe&&g.level===EQUIP[g.id].max&&(r.passives[EQUIP[g.id].recipe!]??0)>0);
   if(g){g.id=evolved.find(id=>EQUIP[id].from===g.id)!;g.level=1;g.ready=0;return {name:EQUIP[g.id].name,evolved:true};}
-  const up=r.gear.find(g=>g.level<EQUIP[g.id].max);if(up){equip(r,up.id);return {name:EQUIP[up.id].name+' upgraded',evolved:false};}
+  const up=r.gear.find(g=>g.level<EQUIP[g.id].max);if(up){
+    const pick=up.id==='saber'&&!up.follower?((up.sweep??0)<(up.edge??0)?'quickSweep':'longEdge'):up.id;
+    const result=upgradePreview(r,pick);equip(r,pick);return {name:result.title+(result.lines.length?' · '+result.lines.join(' · '):''),evolved:false};
+  }
   equip(r,'repair');return {name:'Field Repair',evolved:false};
 }
 export function resume(r:Run){if(r.state==='paused'||r.state==='crate'){r.state='fighting';if(r.queued)draft(r);}}
@@ -116,11 +146,11 @@ function fire(r:Run,g:Gear){
   if(!target)return;
   const stats=weaponStats(r,g);
   const angles=Math.atan2(target.y-y,target.x-x), ux=Math.cos(angles),uy=Math.sin(angles);
-  const put=(type:Effect['type'],tx:number,ty:number,color:number)=>r.fx.push({type,x,y,tx,ty,color,life:.32,grade:g.level});
+  const put=(type:Effect['type'],tx:number,ty:number,color:number,angle?:number)=>r.fx.push({type,x,y,tx,ty,color,life:.32,grade:g.level,angle});
   if(g.id==='saber'||g.id==='crescent'){
     const evo=g.id==='crescent', range=stats.range;if(dist>range)return;
-    g.ready=stats.cooldown;if(r.mech==='sabra'&&!g.follower)r.saberStrike={time:r.time,angle:angles};put(evo?'ring':'arc',range,angles,evo?0xa5f9ff:0x64c8ff);
-    for(const b of r.bots){const dx=b.x-x,dy=b.y-y,br=n(dx,dy);if(br<range+10&&(evo||br<15||(dx*ux+dy*uy)/br>.37))damage(r,b,stats.damage);}
+    g.ready=stats.cooldown;if(r.mech==='sabra'&&!g.follower)r.saberStrike={time:r.time,angle:angles};put(evo?'ring':'arc',range,angles,evo?0xa5f9ff:0x64c8ff,stats.arc/2);
+    for(const b of r.bots){const dx=b.x-x,dy=b.y-y,br=n(dx,dy);if(br<=range&&(evo||br<.001||(dx*ux+dy*uy)/br>=Math.cos(stats.arc/2)))damage(r,b,stats.damage);}
   }else if(g.id==='rail'||g.id==='siege'){
     const evo=g.id==='siege',range=stats.range,width=evo?26:12;if(dist>range)return;
     g.ready=stats.cooldown;put('line',x+range*ux,y+range*uy,evo?0xffdf94:0xffab58);
