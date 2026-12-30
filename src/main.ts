@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { activate, BOSS_AT, choose, createRun, EQUIP, MECHS, resume, settle, squadOrigin, step, upgradePreview, isSwordPick } from './run';
+import { activate, BOSS_AT, choose, createRun, EQUIP, MECHS, resume, settle, squadOrigin, step, upgradePreview, isSwordPick, isOverdrivePick, overdriveStats } from './run';
 import type { Mech, Profile, Run } from './run';
 import { buildBotTextures, effect, paintArena } from './visuals';
 import { sectorAt } from './orbit';
@@ -49,7 +49,7 @@ function present(r:Run){
  const shell=(tag:string,h:string,description:string,body:string)=>show(`<div class="panel mid"><p class="eyebrow"><span></span> ${tag}</p><h2>${h}</h2><p class="intro">${description}</p>${body}</div>`);
  if(r.state==='draft'){
   const cards=r.choices.map(id=>{const e=EQUIP[id],existing=r.gear.find(g=>g.id===id),follower=e.mount&&e.mount!==MECHS[r.mech].mount;
-   const tag=isSwordPick(id)?'SWORD UPGRADE':follower?(existing?'SQUAD UPGRADE':'SQUAD RECRUIT'):e.mount?'WEAPON':'SYSTEM';
+   const tag=isSwordPick(id)?'SWORD UPGRADE':isOverdrivePick(id)?'OVERDRIVE UPGRADE':follower?(existing?'SQUAD UPGRADE':'SQUAD RECRUIT'):e.mount?'WEAPON':'SYSTEM';
    const info=upgradePreview(r,id);
    return `<button class="draft" data-equip="${id}"><small>${tag}</small><strong>${e.name}${existing?' · Rank '+(existing.level+1):''}</strong><span>${e.desc}</span><em class="gain">${info.lines.join(' · ')}</em></button>`;}).join('');
   shell('FIELD FABRICATOR / LEVEL '+r.level,'Choose an upgrade','Time is paused. Gear that doesn’t fit your frame calls in a squad unit.',`<div class="draft-grid">${cards}</div>`);
@@ -71,7 +71,7 @@ function paintHUD(r:Run){
  el('#wave').textContent=r.boss?'BOSS SIGNAL':`WAVE ${String(Math.floor(r.time/45)+1).padStart(2,'0')}`;
  el('#sector').textContent=sectorAt(r.x,r.y);el('#clock').textContent=fmt(r.time);el('#kills').textContent=r.kills+' KILLS';
  el('#level').textContent=`LEVEL ${r.level}  /  ${r.boss?'DESTROY THE BOSS':fmt(BOSS_AT)+' TO BOSS'}`;
- const over=el('#overdrive') as HTMLButtonElement;over.disabled=r.special<100;over.textContent=`OVERDRIVE ${r.special}%`;
+ const over=el('#overdrive') as HTMLButtonElement;over.disabled=r.special<100;over.textContent=`OVERDRIVE ${r.special}%`;const od=overdriveStats(r);over.title=`${od.radius} radius · ${od.damage} damage · +${od.charge}% per kill`;
  const receipt=el('#upgrade-receipt'), upgrade=r.upgrade;receipt.hidden=!upgrade||r.time>=upgrade.until;
  if(upgrade&&!receipt.hidden&&el('#upgrade-receipt b').textContent!==upgrade.title){el('#upgrade-receipt b').textContent=upgrade.title;el('#upgrade-receipt span').textContent=upgrade.lines.join(' · ');}
  const gear=[...r.gear.map(g=>`${EQUIP[g.id].name} · ${g.follower?'SQ ':''}${g.level}`),...Object.entries(r.passives).map(([id,rank])=>`${EQUIP[id].name} · ${rank}`)].join(' / ');if(el('#gear').textContent!==gear)el('#gear').textContent=gear;

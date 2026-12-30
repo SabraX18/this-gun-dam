@@ -22,7 +22,7 @@ test('preview and simulation agree for weapons, systems, and capped healing',()=
 });
 test('when everything is maxed and hull is full, no empty or useless draft interrupts combat',()=>{
  const r=createRun('sabra');
- for(const id of ['saber','rail','bits','flux','actuator','plating','magnet'])for(let k=0;k<5;k++)equip(r,id);
+ for(const id of ['saber','rail','bits','flux','actuator','plating','magnet','biggerBlast','quickCharge'])for(let k=0;k<5;k++)equip(r,id);
  addXP(r,20);assert.equal(r.state,'fighting');assert.equal(r.queued,0);
  r.hp-=15;addXP(r,100);assert.equal(r.state,'draft');assert.deepEqual(r.choices,['repair']);
  });

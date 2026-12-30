@@ -9,13 +9,15 @@ export type BotType='crawler'|'charger'|'turret'|'elite'|'boss';
 export type Bot={id:number;type:BotType;x:number;y:number;hp:number;maxHp:number;cool:number};
 type Gear={id:string;level:number;follower:boolean;ready:number;sweep?:number;edge?:number};
 type Pickup={x:number;y:number;kind:'xp'|'crate';value:number};
-export type Effect={grade?:number;angle?:number;type:'arc'|'line'|'ring'|'burst';x:number;y:number;tx:number;ty:number;color:number;life:number};
+export type Effect={grade?:number;angle?:number;type:'arc'|'line'|'ring'|'burst'|'overdrive';x:number;y:number;tx:number;ty:number;color:number;life:number};
 export type Run={upgrade?:{title:string;lines:string[];until:number};saberStrike?:{time:number;angle:number};mech:Mech;state:'fighting'|'draft'|'crate'|'paused'|'won'|'lost';time:number;x:number;y:number;dx:number;dy:number;hp:number;maxHp:number;xp:number;next:number;level:number;queued:number;choices:string[];gear:Gear[];passives:Record<string,number>;bots:Bot[];drops:Pickup[];fx:Effect[];shots:{x:number;y:number;vx:number;vy:number;life:number}[];kills:number;spawn:number;nextId:number;boss:boolean;elite:number;rng:number;hurt:number;settled:boolean;loot:string;special:number};
 export type Profile={scrap:number;wins:number;best:number};
 export const BOSS_AT=360;
 export const ARENA=CARRIER_EDGE;
 const SABRA_START_ARC=48, SABRA_ARC_PER_SWEEP=24, SABRA_MAX_ARC=144;
 export const EQUIP:Record<string,{name:string;desc:string;mount?:string;from?:string;recipe?:string;max:number}> = {
+  biggerBlast:{name:'Bigger Blast',desc:'Expands your manual Overdrive blast radius.',max:3},
+  quickCharge:{name:'Quick Charge',desc:'Recharges your manual Overdrive with fewer kills.',max:3},
   quickSweep:{name:'Quick Sweep',desc:'Covers a wider arc with less time between strikes.',max:4},
   longEdge:{name:'Long Edge',desc:'Hits harder and reaches farther without widening the swipe.',max:4},
   saber:{name:'Beam Saber',desc:'Sweeps a wide arc at nearby enemies.',mount:'blade',recipe:'flux',max:5},
@@ -40,8 +42,13 @@ export function createRun(mech:Mech,scrap=0,seed=Date.now()):Run{
   return {mech,state:'fighting',time:0,x:0,y:0,dx:0,dy:0,hp:maxHp,maxHp,xp:0,next:8,level:1,choices:[],queued:0,gear:[{id:m.weapon,level:1,follower:false,ready:0}],passives:{},bots:[],drops:[],fx:[],shots:[],kills:0,spawn:.18,nextId:1,boss:false,elite:0,rng:seed>>>0,hurt:0,settled:false,loot:'',special:0};
 }
 export const isSwordPick=(id:string)=>id==='quickSweep'||id==='longEdge';
+export const isOverdrivePick=(id:string)=>id==='biggerBlast'||id==='quickCharge';
+export function overdriveStats(r:Pick<Run,'mech'|'passives'>){
+ const rank=(id:string)=>r.mech==='sabra'?Math.min(3,r.passives[id]??0):0;
+ return {radius:220+20*rank('biggerBlast'),damage:85,charge:5+rank('quickCharge')};
+}
 function draft(r:Run){
-  const pool=base.filter(id=>(r.gear.find(g=>g.id===id)?.level??r.passives[id]??0)<EQUIP[id].max&&!r.gear.some(g=>EQUIP[g.id].from===id));
+  const pool=(r.mech==='sabra'?[...base,'biggerBlast','quickCharge']:base).filter(id=>(r.gear.find(g=>g.id===id)?.level??r.passives[id]??0)<EQUIP[id].max&&!r.gear.some(g=>EQUIP[g.id].from===id));
   const sword=r.gear.find(g=>g.id==='saber'&&!g.follower);
   if(sword&&sword.level<5)pool.splice(pool.indexOf('saber'),1,'quickSweep','longEdge');
   const out:string[]=[];while(pool.length&&out.length<3)out.push(pool.splice(Math.floor(roll(r)*pool.length),1)[0]);
@@ -54,7 +61,7 @@ export function addXP(r:Run,xp:number){
   if(r.queued&&r.state==='fighting')draft(r);
 }
 export function equip(r:Run,id:string){
-  const e=EQUIP[id];if(!e)return;
+  const e=EQUIP[id];if(!e||(isOverdrivePick(id)&&r.mech!=='sabra'))return;
   if(isSwordPick(id)){
    const sword=r.gear.find(g=>g.id==='saber'&&!g.follower);
    if(!sword||sword.level>=5)return;
@@ -97,6 +104,10 @@ export function upgradePreview(r:Run,id:string){
    lines.push((before?statNum(before.damage)+' → ':'')+statNum(next.damage)+' damage / hit');
    if(before&&next.range!==before.range)lines.push(before.range+' → '+next.range+' reach');
    else if(!before)lines.push(e.mount!==MECHS[r.mech].mount?'Adds a squad unit that fires independently':'Adds an auto-firing weapon');
+ }else if(isOverdrivePick(id)){
+   const a=overdriveStats(r),b=overdriveStats({mech:r.mech,passives:{...r.passives,[id]:Math.min(e.max,current+1)}});
+   if(id==='biggerBlast')lines.push(a.radius+' → '+b.radius+' radius',a.damage+' damage / hit (unchanged)');
+   else lines.push(a.charge+'% → '+b.charge+'% charge / kill',Math.ceil(100/a.charge)+' → '+Math.ceil(100/b.charge)+' kills from empty');
  }else if(id==='flux')lines.push('+'+(current*13)+'% → +'+((current+1)*13)+'% weapon damage');
  else if(id==='actuator'){
    const g=r.gear[0],a=weaponStats(r,g).cooldown,b=weaponStats({passives:{...r.passives,actuator:current+1}},g).cooldown;
@@ -110,6 +121,7 @@ export function upgradePreview(r:Run,id:string){
 export function choose(r:Run,id:string){
   if(r.state!=='draft'||!r.choices.includes(id))return false;
   if(isSwordPick(id)&&!r.gear.some(g=>g.id==='saber'&&!g.follower&&g.level<5))return false;
+  if(isOverdrivePick(id)&&(r.mech!=='sabra'||(r.passives[id]??0)>=EQUIP[id].max))return false;
   const result=upgradePreview(r,id);equip(r,id);r.upgrade={...result,until:r.time+3.8};r.choices=[];r.queued--;r.state='fighting';if(r.queued)draft(r);return true;
 }
 export function openCrate(r:Run){
@@ -133,7 +145,7 @@ function spawn(r:Run,type:BotType){
 }
 export function damage(r:Run,b:Bot,dmg:number){
   if(b.hp<=0)return;b.hp-=dmg;if(b.hp>0)return;
-  r.kills++;r.special=Math.min(100,r.special+5);
+  r.kills++;r.special=Math.min(100,r.special+overdriveStats(r).charge);
   r.fx.push({type:'burst',x:b.x,y:b.y,tx:24,ty:0,color:0xffb775,life:.28});
   if(b.type==='boss'){r.state='won';return;}
   if(b.type==='elite'){r.drops.push({x:b.x,y:b.y,kind:'crate',value:0});}
@@ -162,7 +174,12 @@ function fire(r:Run,g:Gear){
     for(const b of r.bots)if(n(b.x-x,b.y-y)<range)damage(r,b,stats.damage);
   }
 }
-export function activate(r:Run){if(r.state!=='fighting'||r.special<100)return false;r.special=0;r.fx.push({type:'ring',x:r.x,y:r.y,tx:220,ty:0,color:MECHS[r.mech].color,life:.52});for(const b of r.bots)if(n(b.x-r.x,b.y-r.y)<220)damage(r,b,85);return true;}
+export function activate(r:Run){
+ if(r.state!=='fighting'||r.special<100)return false;
+ const {radius,damage:hit}=overdriveStats(r),sabra=r.mech==='sabra';
+ r.special=0;r.fx.push({type:sabra?'overdrive':'ring',x:r.x,y:r.y,tx:radius,ty:0,color:sabra?0xffcf66:MECHS[r.mech].color,life:sabra?.66:.52});
+ for(const b of r.bots){const d=n(b.x-r.x,b.y-r.y);if(sabra?d<=radius:d<radius)damage(r,b,hit);}return true;
+}
 export function step(r:Run,dt:number,input:{x:number;y:number}){
   if(r.state!=='fighting')return;
   dt=clamp(dt,0,.1);r.time+=dt;r.hurt=Math.max(0,r.hurt-dt);

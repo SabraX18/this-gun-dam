@@ -22,7 +22,7 @@ test('Long Edge hits harder and farther with exactly the same angle and cooldown
  assert.equal(b.bots[1].hp,1000);assert.ok(r.bots[1].hp<960);assert.equal(r.bots[2].hp,1000);assert.equal(r.fx[0].tx,s.range);
 });
 test('drafts offer the paired picks and the two paths can mix at a shared rank cap',()=>{
- const r=createRun('sabra',0,8);addXP(r,8);assert.ok(!r.choices.includes('saber'));assert.ok(r.choices.includes('quickSweep')&&r.choices.includes('longEdge'));
+ const r=createRun('sabra',0,8);for(let i=0;i<3;i++){equip(r,'biggerBlast');equip(r,'quickCharge');}addXP(r,8);assert.ok(!r.choices.includes('saber'));assert.ok(r.choices.includes('quickSweep')&&r.choices.includes('longEdge'));
  assert.match(upgradePreview(r,'quickSweep').lines.join(' '),/arc.*between swings/);
  for(const id of ['quickSweep','longEdge','quickSweep','longEdge','quickSweep'])equip(r,id);
  assert.equal(r.gear[0].level,5);assert.equal(r.gear[0].sweep,2);assert.equal(r.gear[0].edge,2);

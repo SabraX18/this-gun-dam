@@ -101,6 +101,15 @@ export function effect(g:Phaser.GameObjects.Graphics,e:Effect){
  const a=Math.min(1,e.life*3.2), bonus=(e.grade??1)-1;
  if(e.type==='line'){
    g.lineStyle(13+bonus*2,e.color,a*.22).lineBetween(e.x,e.y,e.tx,e.ty);g.lineStyle(4+bonus,0xfff1dc,a).lineBetween(e.x,e.y,e.tx,e.ty);
+ }else if(e.type==='overdrive'){
+   const t=1-Math.min(1,e.life/.66),fade=1-t,r=e.tx;
+   // The boundary and translucent disk are the actual hit area; the interior shockwave is cosmetic.
+   g.fillStyle(0xffc14e,.13*fade).fillCircle(e.x,e.y,r);
+   g.lineStyle(9,0xea8c38,.35*fade).strokeCircle(e.x,e.y,r-4);
+   g.lineStyle(3,0xffe8a1,fade).strokeCircle(e.x,e.y,r);
+   g.lineStyle(5,0xffc663,.78*fade).strokeCircle(e.x,e.y,Math.max(10,r*(.18+.82*t)));
+   g.fillStyle(0xfff6ce,.24*fade).fillCircle(e.x,e.y,32+24*t);
+   for(let i=0;i<16;i++){const z=i*Math.PI/8,rr=r*(.36+.61*t),size=3+Math.round(3*fade);g.fillStyle(i%2?0xfff5b8:0xffaa45,fade).fillRect(Math.round(e.x+Math.cos(z)*rr),Math.round(e.y+Math.sin(z)*rr),size,size);}
  }else if(e.type==='arc'){
    const half=e.angle??1.12,start=e.ty-half,end=e.ty+half;
    const ring=(radius:number,width:number,color:number,alpha:number)=>{g.lineStyle(width,color,alpha);g.beginPath().arc(e.x,e.y,radius,start,end).strokePath();};
